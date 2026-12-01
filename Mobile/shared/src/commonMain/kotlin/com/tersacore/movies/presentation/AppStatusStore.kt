@@ -42,7 +42,7 @@ class AppStatusStore internal constructor(
     private val onCheckAgain: () -> Unit,
     dispatcher: CoroutineDispatcher,
 ) {
-    private val core = StoreCore<AppStatusState, AppStatusMutation, Nothing>(
+    private val core = StoreCore<AppStatusState, AppStatusMutation>(
         initialState = AppStatusState(),
         dispatcher = dispatcher,
         reducer = AppStatusReducer::reduce,

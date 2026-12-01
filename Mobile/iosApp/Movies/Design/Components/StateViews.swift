@@ -30,6 +30,7 @@ struct StateView: View {
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
+                .foregroundStyle(Theme.Palette.onAccent)
             }
             if let secondary {
                 Button(action: secondary.perform) {

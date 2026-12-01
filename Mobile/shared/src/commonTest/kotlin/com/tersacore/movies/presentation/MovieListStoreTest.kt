@@ -1,6 +1,5 @@
 package com.tersacore.movies.presentation
 
-import app.cash.turbine.test
 import com.tersacore.movies.domain.model.DataError
 import com.tersacore.movies.domain.model.MovieCategory
 import com.tersacore.movies.support.page
@@ -124,16 +123,16 @@ class MovieListStoreTest {
     }
 
     @Test
-    fun togglingAFavoriteUpdatesItemsAndEmitsEffect() = runTest {
+    fun togglingAFavoriteUpdatesItems() = runTest {
         val h = StoreTestHarness(this)
         h.remote.pages[nowPlaying to 1] = page(1, 1, 1, 2)
         val store = MovieListStore(h.movies, h.favorites, h.dispatcher)
 
-        store.effects.test {
-            store.dispatch(MovieListIntent.ToggleFavorite(2))
-            assertEquals(MovieListEffect.FavoriteChanged(2, isFavorite = true), awaitItem())
-        }
+        store.dispatch(MovieListIntent.ToggleFavorite(2))
         assertEquals(listOf(false, true), store.state.value.items.map { it.isFavorite })
+
+        store.dispatch(MovieListIntent.ToggleFavorite(2))
+        assertEquals(listOf(false, false), store.state.value.items.map { it.isFavorite })
         store.close()
     }
 }

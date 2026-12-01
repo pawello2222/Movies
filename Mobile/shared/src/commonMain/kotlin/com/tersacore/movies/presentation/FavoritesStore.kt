@@ -34,7 +34,7 @@ class FavoritesStore internal constructor(
     private val favorites: FavoritesRepository,
     dispatcher: CoroutineDispatcher,
 ) {
-    private val core = StoreCore<FavoritesState, FavoritesMutation, Nothing>(
+    private val core = StoreCore<FavoritesState, FavoritesMutation>(
         initialState = FavoritesState(),
         dispatcher = dispatcher,
         reducer = FavoritesReducer::reduce,

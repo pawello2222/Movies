@@ -8,7 +8,6 @@ import com.tersacore.movies.domain.repository.FavoritesRepository
 import com.tersacore.movies.domain.repository.MovieRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -42,10 +41,6 @@ sealed interface MovieDetailsIntent {
     data object ToggleFavorite : MovieDetailsIntent
 }
 
-sealed interface MovieDetailsEffect {
-    data class FavoriteChanged(val isFavorite: Boolean) : MovieDetailsEffect
-}
-
 internal sealed interface MovieDetailsMutation {
     data class SnapshotLoaded(val movie: Movie?) : MovieDetailsMutation
     data object LoadStarted : MovieDetailsMutation
@@ -71,7 +66,7 @@ class MovieDetailsStore internal constructor(
     private val favorites: FavoritesRepository,
     dispatcher: CoroutineDispatcher,
 ) {
-    private val core = StoreCore<MovieDetailsState, MovieDetailsMutation, MovieDetailsEffect>(
+    private val core = StoreCore<MovieDetailsState, MovieDetailsMutation>(
         initialState = MovieDetailsState(movieId = movieId),
         dispatcher = dispatcher,
         reducer = MovieDetailsReducer::reduce,
@@ -79,7 +74,6 @@ class MovieDetailsStore internal constructor(
     private var loadJob: Job? = null
 
     val state: StateFlow<MovieDetailsState> = core.state
-    val effects: Flow<MovieDetailsEffect> = core.effects
 
     init {
         favorites.favoriteIds
@@ -112,9 +106,6 @@ class MovieDetailsStore internal constructor(
 
     private fun toggleFavorite() {
         val movie = core.currentState.displayedMovie ?: return
-        core.scope.launch {
-            val isFavorite = favorites.toggle(movie)
-            core.emit(MovieDetailsEffect.FavoriteChanged(isFavorite))
-        }
+        core.scope.launch { favorites.toggle(movie) }
     }
 }

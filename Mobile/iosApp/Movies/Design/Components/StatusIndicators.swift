@@ -60,6 +60,7 @@ struct LimitedModeChip: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
+            .foregroundStyle(Theme.Palette.onAccent)
         }
         .padding(Theme.Spacing.xl)
         .frame(width: 300)

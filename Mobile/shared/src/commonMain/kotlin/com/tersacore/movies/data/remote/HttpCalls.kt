@@ -27,21 +27,19 @@ internal val remoteJson = Json {
 }
 
 /** Builds a JSON client with timeouts. Non-2xx responses are returned, not thrown, so [requireSuccess] can map them. */
-internal fun createHttpClient(
-    engine: HttpClientEngine,
-    configure: HttpClientConfig<*>.() -> Unit = {},
-): HttpClient = HttpClient(engine) {
-    expectSuccess = false
-    install(ContentNegotiation) { json(remoteJson) }
-    install(HttpTimeout) {
-        connectTimeoutMillis = 10_000
-        requestTimeoutMillis = 20_000
-        socketTimeoutMillis = 20_000
+internal fun createHttpClient(engine: HttpClientEngine, configure: HttpClientConfig<*>.() -> Unit = {}): HttpClient =
+    HttpClient(engine) {
+        expectSuccess = false
+        install(ContentNegotiation) { json(remoteJson) }
+        install(HttpTimeout) {
+            connectTimeoutMillis = 10_000
+            requestTimeoutMillis = 20_000
+            socketTimeoutMillis = 20_000
+        }
+        configure()
     }
-    configure()
-}
 
-/** Runs [block], translating transport and decoding failures into [DataException]. Cancellation propagates. */
+/** Runs [block], translating every failure into [DataException]. Cancellation propagates. */
 internal suspend fun <T> remoteCall(block: suspend () -> T): T = try {
     block()
 } catch (e: CancellationException) {
@@ -63,6 +61,10 @@ internal suspend fun <T> remoteCall(block: suspend () -> T): T = try {
     throw DataException(DataError.Serialization, e)
 } catch (e: IOException) {
     throw DataException(DataError.Network, e)
+} catch (e: Exception) {
+    // Anything else (e.g. a malformed base URL, a closed engine) must still surface as a typed error, never escape
+    // a coroutine: on Kotlin/Native an uncaught exception terminates the app.
+    throw DataException(DataError.Unknown(e.message), e)
 }
 
 /** Throws a [DataException] for any non-2xx response. */

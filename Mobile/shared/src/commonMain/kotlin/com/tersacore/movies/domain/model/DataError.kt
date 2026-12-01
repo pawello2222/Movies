@@ -22,11 +22,14 @@ sealed interface DataError {
     /** No data source is configured (neither a backend URL nor a TMDB token). */
     data object NotConfigured : DataError
 
+    /** The on-device database failed (for example a full disk). */
+    data object Storage : DataError
+
     data class Unknown(val message: String?) : DataError
 }
 
-/** Carries a [DataError] through suspend call chains; caught and turned into state by repositories and stores. */
-class DataException(
-    val error: DataError,
-    cause: Throwable? = null,
-) : Exception(error.toString(), cause)
+/**
+ * Carries a [DataError] through suspend call chains. Repositories guarantee this is the only exception they throw
+ * (besides cancellation); stores catch it and turn it into state.
+ */
+internal class DataException(val error: DataError, cause: Throwable? = null) : Exception(error.toString(), cause)

@@ -16,20 +16,13 @@ internal enum class SyncState(val dbValue: String) {
     ;
 
     companion object {
-        fun from(dbValue: String): SyncState = entries.firstOrNull { it.dbValue == dbValue } ?: PENDING_ADD
+        /** The schema's CHECK constraint rules out other values; an unknown one is treated as never-to-sync. */
+        fun from(dbValue: String): SyncState = entries.firstOrNull { it.dbValue == dbValue } ?: LOCAL_ONLY
     }
 }
 
-internal fun Cached_movie.toDomain(): Movie = Movie(
-    id = id.toInt(),
-    title = title,
-    overview = overview,
-    releaseDate = ReleaseDate.parse(release_date),
-    voteAverage = vote_average,
-    voteCount = vote_count.toInt(),
-    posterUrl = poster_url,
-    backdropUrl = backdrop_url,
-)
+internal fun Cached_movie.toDomain(): Movie =
+    movieOf(id, title, overview, release_date, vote_average, vote_count, poster_url, backdrop_url)
 
 internal fun Movie.toCachedMovie(): Cached_movie = Cached_movie(
     id = id.toLong(),
@@ -42,16 +35,8 @@ internal fun Movie.toCachedMovie(): Cached_movie = Cached_movie(
     backdrop_url = backdropUrl,
 )
 
-internal fun Favorite.toDomainMovie(): Movie = Movie(
-    id = movie_id.toInt(),
-    title = title,
-    overview = overview,
-    releaseDate = ReleaseDate.parse(release_date),
-    voteAverage = vote_average,
-    voteCount = vote_count.toInt(),
-    posterUrl = poster_url,
-    backdropUrl = backdrop_url,
-)
+internal fun Favorite.toDomainMovie(): Movie =
+    movieOf(movie_id, title, overview, release_date, vote_average, vote_count, poster_url, backdrop_url)
 
 internal fun Favorite.toDomain(): FavoriteMovie = FavoriteMovie(movie = toDomainMovie(), addedAtEpochMillis = added_at)
 
@@ -68,4 +53,24 @@ internal fun Movie.toFavorite(addedAtEpochMillis: Long, syncState: SyncState): F
     backdrop_url = backdropUrl,
     added_at = addedAtEpochMillis,
     sync_state = syncState.dbValue,
+)
+
+private fun movieOf(
+    id: Long,
+    title: String,
+    overview: String,
+    releaseDate: String?,
+    voteAverage: Double,
+    voteCount: Long,
+    posterUrl: String?,
+    backdropUrl: String?,
+) = Movie(
+    id = id.toInt(),
+    title = title,
+    overview = overview,
+    releaseDate = ReleaseDate.parse(releaseDate),
+    voteAverage = voteAverage,
+    voteCount = voteCount.toInt(),
+    posterUrl = posterUrl,
+    backdropUrl = backdropUrl,
 )

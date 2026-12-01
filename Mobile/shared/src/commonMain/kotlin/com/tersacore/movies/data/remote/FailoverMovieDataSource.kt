@@ -8,50 +8,63 @@ import com.tersacore.movies.domain.model.MoviePage
 import com.tersacore.movies.platform.ConnectivityMonitor
 
 /**
- * Tries [primary] (the backend) and falls back to [fallback] (TMDB) so the app never hard-depends on the backend.
+ * Wraps the backend ([primary]) with health tracking and, when a TMDB token is configured, a [fallback], so the app
+ * never hard-depends on the backend.
  *
  * - Any primary error is retried on the fallback, so an incomplete backend (missing route, wrong payload) still works.
- * - Only infrastructure errors trip the circuit in [health]; a 404 is a real answer and leaves the backend healthy.
- * - While offline nothing is tripped: both sources would fail and the backend is not to blame.
+ *   If the fallback fails too, the primary's error wins when it was a definitive answer (e.g. 404).
+ * - Only infrastructure errors ([tripsCircuit]) open the circuit; any other answer proves the backend is alive.
+ * - While offline nothing is recorded: both sources would fail and the backend is not to blame.
+ * - [onBackendRecovered] fires when a request brings an unhealthy backend back (used to resume favorites sync).
  */
 internal class FailoverMovieDataSource(
     private val primary: MovieRemoteDataSource,
-    private val fallback: MovieRemoteDataSource,
+    private val fallback: MovieRemoteDataSource?,
     private val health: SourceHealthTracker,
     private val connectivity: ConnectivityMonitor,
+    private val onBackendRecovered: () -> Unit = {},
 ) : MovieRemoteDataSource {
 
     override suspend fun moviePage(category: MovieCategory, page: Int): MoviePage =
         withFailover { it.moviePage(category, page) }
 
-    override suspend fun movieDetails(id: Int): MovieDetails =
-        withFailover { it.movieDetails(id) }
+    override suspend fun movieDetails(id: Int): MovieDetails = withFailover { it.movieDetails(id) }
 
     private suspend fun <T> withFailover(call: suspend (MovieRemoteDataSource) -> T): T {
-        if (!health.shouldTryBackend()) return call(fallback)
-        return try {
-            call(primary).also { health.recordSuccess() }
+        val fallback = fallback
+        if (fallback != null && !health.shouldTryBackend()) return call(fallback)
+        val primaryError = try {
+            return call(primary).also { recordAlive() }
         } catch (e: DataException) {
-            if (!connectivity.isOnline.value) throw e
-            if (e.error.tripsCircuit) health.recordFailure()
-            call(fallback)
+            e
         }
+        if (!connectivity.isOnline.value) throw primaryError
+        if (primaryError.error.tripsCircuit) health.recordFailure() else recordAlive()
+        if (fallback == null) throw primaryError
+        return try {
+            call(fallback)
+        } catch (fallbackError: DataException) {
+            throw if (primaryError.error.tripsCircuit) fallbackError else primaryError
+        }
+    }
+
+    private fun recordAlive() {
+        if (health.recordSuccess()) onBackendRecovered()
     }
 }
 
-/** Errors that mean "the backend is unhealthy", as opposed to a valid negative answer. */
+/** Errors that mean "the backend is unhealthy", as opposed to a valid (if negative) answer. */
 internal val DataError.tripsCircuit: Boolean
     get() = when (this) {
-        DataError.NotFound -> false
-        DataError.Network,
-        DataError.Timeout,
+        DataError.Network, DataError.Timeout, DataError.Serialization, is DataError.Server -> true
+
+        DataError.NotFound,
         DataError.Unauthorized,
-        DataError.Serialization,
         DataError.NotConfigured,
-        is DataError.Server,
+        DataError.Storage,
         is DataError.Client,
         is DataError.Unknown,
-        -> true
+        -> false
     }
 
 /** Used when neither a backend URL nor a TMDB token is configured. */

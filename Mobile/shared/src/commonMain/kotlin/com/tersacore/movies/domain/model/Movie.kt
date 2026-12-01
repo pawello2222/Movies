@@ -21,22 +21,6 @@ data class MovieDetails(
     val trailer: Trailer?,
 )
 
-/** A YouTube trailer. */
-data class Trailer(
-    val name: String,
-    val youtubeKey: String,
-) {
-    val watchUrl: String get() = "https://www.youtube.com/watch?v=$youtubeKey"
-    val embedUrl: String get() = "https://www.youtube-nocookie.com/embed/$youtubeKey?playsinline=1&autoplay=1"
-}
+data class MoviePage(val page: Int, val totalPages: Int, val movies: List<Movie>)
 
-data class MoviePage(
-    val page: Int,
-    val totalPages: Int,
-    val movies: List<Movie>,
-)
-
-data class FavoriteMovie(
-    val movie: Movie,
-    val addedAtEpochMillis: Long,
-)
+data class FavoriteMovie(val movie: Movie, val addedAtEpochMillis: Long)

@@ -32,5 +32,9 @@ ORDER BY category_entry.position;
 upsertState:
 INSERT OR REPLACE INTO category_state(category, last_page, total_pages, fetched_at) VALUES (?, ?, ?, ?);
 
+-- Later pages extend the listing without making page 1 any fresher.
+updateProgress:
+UPDATE category_state SET last_page = ?, total_pages = ? WHERE category = ?;
+
 selectState:
 SELECT * FROM category_state WHERE category = ?;

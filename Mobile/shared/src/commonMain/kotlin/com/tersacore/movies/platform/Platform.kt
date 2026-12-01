@@ -5,14 +5,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Runtime configuration supplied by the host app. A `null` or blank value disables that data source. */
-data class AppConfig(
-    val backendBaseUrl: String?,
-    val tmdbAccessToken: String?,
-    val language: String = "en-US",
-)
+data class AppConfig(val backendBaseUrl: String?, val tmdbAccessToken: String?, val language: String = "en-US")
 
 /** Wall-clock time, injectable for tests. */
-fun interface Clock {
+internal fun interface Clock {
     fun nowEpochMillis(): Long
 
     companion object {

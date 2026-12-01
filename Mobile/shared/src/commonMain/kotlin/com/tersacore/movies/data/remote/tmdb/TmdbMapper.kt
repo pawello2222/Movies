@@ -18,42 +18,49 @@ internal object TmdbMapper {
         movies = dto.results.map(::movie),
     )
 
-    fun movie(dto: TmdbMovieDto): Movie = Movie(
-        id = dto.id,
-        title = dto.title,
-        overview = dto.overview,
-        releaseDate = ReleaseDate.parse(dto.releaseDate),
-        voteAverage = dto.voteAverage,
-        voteCount = dto.voteCount,
-        posterUrl = imageUrl(dto.posterPath, "w500"),
-        backdropUrl = imageUrl(dto.backdropPath, "w1280"),
-    )
+    fun movie(dto: TmdbMovieDto): Movie = with(dto) {
+        movieOf(id, title, overview, releaseDate, voteAverage, voteCount, posterPath, backdropPath)
+    }
 
-    fun details(dto: TmdbDetailsDto): MovieDetails = MovieDetails(
-        movie = Movie(
-            id = dto.id,
-            title = dto.title,
-            overview = dto.overview,
-            releaseDate = ReleaseDate.parse(dto.releaseDate),
-            voteAverage = dto.voteAverage,
-            voteCount = dto.voteCount,
-            posterUrl = imageUrl(dto.posterPath, "w500"),
-            backdropUrl = imageUrl(dto.backdropPath, "w1280"),
-        ),
-        runtimeMinutes = dto.runtime?.takeIf { it > 0 },
-        genres = dto.genres.map { it.name },
-        tagline = dto.tagline?.takeIf { it.isNotBlank() },
-        trailer = bestTrailer(dto.videos?.results.orEmpty()),
-    )
+    fun details(dto: TmdbDetailsDto): MovieDetails = with(dto) {
+        MovieDetails(
+            movie = movieOf(id, title, overview, releaseDate, voteAverage, voteCount, posterPath, backdropPath),
+            runtimeMinutes = runtime?.takeIf { it > 0 },
+            genres = genres.map { it.name },
+            tagline = tagline?.takeIf { it.isNotBlank() },
+            trailer = bestTrailer(videos?.results.orEmpty()),
+        )
+    }
 
     /** Official YouTube trailer, then any YouTube trailer, then a YouTube teaser. */
     fun bestTrailer(videos: List<TmdbVideoDto>): Trailer? {
-        val youtube = videos.filter { it.site.equals("YouTube", ignoreCase = true) && it.key.isNotBlank() }
-        val pick = youtube.firstOrNull { it.type == "Trailer" && it.official }
-            ?: youtube.firstOrNull { it.type == "Trailer" }
-            ?: youtube.firstOrNull { it.type == "Teaser" }
-        return pick?.let { Trailer(name = it.name, youtubeKey = it.key) }
+        val youtube = videos
+            .filter { it.site.equals("YouTube", ignoreCase = true) }
+            .mapNotNull { video -> Trailer.of(video.name, video.key)?.let { video to it } }
+        return youtube.firstOrNull { (video, _) -> video.type == "Trailer" && video.official }?.second
+            ?: youtube.firstOrNull { (video, _) -> video.type == "Trailer" }?.second
+            ?: youtube.firstOrNull { (video, _) -> video.type == "Teaser" }?.second
     }
+
+    private fun movieOf(
+        id: Int,
+        title: String,
+        overview: String,
+        releaseDate: String?,
+        voteAverage: Double,
+        voteCount: Int,
+        posterPath: String?,
+        backdropPath: String?,
+    ) = Movie(
+        id = id,
+        title = title,
+        overview = overview,
+        releaseDate = ReleaseDate.parse(releaseDate),
+        voteAverage = voteAverage,
+        voteCount = voteCount,
+        posterUrl = imageUrl(posterPath, "w500"),
+        backdropUrl = imageUrl(backdropPath, "w1280"),
+    )
 
     private fun imageUrl(path: String?, size: String): String? =
         path?.takeIf { it.isNotBlank() }?.let { "$IMAGE_BASE_URL$size$it" }

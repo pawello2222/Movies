@@ -38,19 +38,18 @@ internal data class BackendDetailsDto(
 )
 
 @Serializable
-internal data class BackendTrailerDto(
-    val name: String = "",
-    val site: String = "",
-    val key: String,
-)
+internal data class BackendTrailerDto(val name: String = "", val site: String = "", val key: String)
 
 @Serializable
 internal data class BackendFavoriteDto(
     val movieId: Int,
     val title: String,
+    val overview: String = "",
     val posterUrl: String? = null,
+    val backdropUrl: String? = null,
     val releaseDate: String? = null,
     val voteAverage: Double = 0.0,
+    val voteCount: Int = 0,
     val addedAt: String? = null,
 )
 

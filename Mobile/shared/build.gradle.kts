@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sqldelight)
     alias(libs.plugins.skie)
+    alias(libs.plugins.ktlint)
 }
 
 kotlin {
@@ -54,5 +55,12 @@ sqldelight {
         create("MoviesDatabase") {
             packageName = "com.tersacore.movies.data.local.db"
         }
+    }
+}
+
+ktlint {
+    version = libs.versions.ktlintTool.get()
+    filter {
+        exclude { it.file.path.contains("/build/") }
     }
 }

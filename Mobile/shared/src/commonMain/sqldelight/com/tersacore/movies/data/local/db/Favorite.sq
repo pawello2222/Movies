@@ -10,11 +10,11 @@ CREATE TABLE favorite (
     poster_url TEXT,
     backdrop_url TEXT,
     added_at INTEGER NOT NULL,
-    sync_state TEXT NOT NULL
+    sync_state TEXT NOT NULL CHECK (sync_state IN ('synced', 'pending_add', 'pending_delete', 'local_only'))
 );
 
 selectVisible:
-SELECT * FROM favorite WHERE sync_state != 'pending_delete' ORDER BY added_at DESC;
+SELECT * FROM favorite WHERE sync_state != 'pending_delete' ORDER BY added_at DESC, movie_id DESC;
 
 selectVisibleIds:
 SELECT movie_id FROM favorite WHERE sync_state != 'pending_delete';

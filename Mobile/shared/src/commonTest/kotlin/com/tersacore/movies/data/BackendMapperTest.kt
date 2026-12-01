@@ -28,11 +28,32 @@ class BackendMapperTest {
 
     @Test
     fun mapsDetailsAndKeepsOnlyYoutubeTrailers() {
-        val youtube = """{"id":1,"title":"T","genres":["Drama"],"trailer":{"name":"Trailer","site":"YouTube","key":"k"}}"""
-        val vimeo = """{"id":1,"title":"T","trailer":{"name":"Trailer","site":"Vimeo","key":"k"}}"""
+        val youtube = """{"id":1,"title":"T","trailer":{"name":"Trailer","site":"YouTube","key":"dQw4w9WgXcQ"}}"""
+        val vimeo = """{"id":1,"title":"T","trailer":{"name":"Trailer","site":"Vimeo","key":"dQw4w9WgXcQ"}}"""
 
-        assertEquals("k", BackendMapper.details(remoteJson.decodeFromString<BackendDetailsDto>(youtube)).trailer?.youtubeKey)
+        assertEquals(
+            "dQw4w9WgXcQ",
+            BackendMapper.details(remoteJson.decodeFromString<BackendDetailsDto>(youtube)).trailer?.youtubeKey,
+        )
         assertNull(BackendMapper.details(remoteJson.decodeFromString<BackendDetailsDto>(vimeo)).trailer)
+    }
+
+    @Test
+    fun rejectsTrailerKeysThatCouldBreakTheEmbedUrl() {
+        val json = """{"id":1,"title":"T","trailer":{"name":"x","site":"YouTube","key":"abc\"><script>"}}"""
+
+        assertNull(BackendMapper.details(remoteJson.decodeFromString<BackendDetailsDto>(json)).trailer)
+    }
+
+    @Test
+    fun mapsExtendedFavoriteFields() {
+        val json = """{"movieId":5,"title":"Five","overview":"O","voteCount":12,"backdropUrl":"https://img/b.jpg"}"""
+
+        val favorite = BackendMapper.favorite(remoteJson.decodeFromString<BackendFavoriteDto>(json))
+
+        assertEquals("O", favorite.overview)
+        assertEquals(12, favorite.voteCount)
+        assertEquals("https://img/b.jpg", favorite.backdropUrl)
     }
 
     @Test

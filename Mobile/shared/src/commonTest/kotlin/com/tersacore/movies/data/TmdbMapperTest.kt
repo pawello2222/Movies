@@ -54,7 +54,7 @@ class TmdbMapperTest {
         val json = """
             {"id":9,"title":"Nine","overview":"o","release_date":"2025-12-24","vote_average":6.5,"vote_count":10,
              "runtime":0,"tagline":"","genres":[{"id":1,"name":"Drama"},{"id":2,"name":"Crime"}],
-             "videos":{"results":[{"key":"abc","name":"Trailer","site":"YouTube","type":"Trailer","official":true}]}}
+             "videos":{"results":[{"key":"abcdef123","name":"Trailer","site":"YouTube","type":"Trailer","official":true}]}}
         """.trimIndent()
 
         val details = TmdbMapper.details(remoteJson.decodeFromString<TmdbDetailsDto>(json))
@@ -62,21 +62,26 @@ class TmdbMapperTest {
         assertEquals(listOf("Drama", "Crime"), details.genres)
         assertNull(details.runtimeMinutes, "zero runtime means unknown")
         assertNull(details.tagline, "blank tagline means none")
-        assertEquals("abc", details.trailer?.youtubeKey)
+        assertEquals("abcdef123", details.trailer?.youtubeKey)
     }
 
     @Test
     fun picksOfficialTrailerThenAnyTrailerThenTeaser() {
         fun video(key: String, type: String, official: Boolean = false, site: String = "YouTube") =
             TmdbVideoDto(key = key, name = key, site = site, type = type, official = official)
+        val teaser = video("teaser-key", "Teaser")
+        val plain = video("plain-key", "Trailer")
+        val official = video("official-key", "Trailer", official = true)
 
-        assertEquals(
-            "official",
-            TmdbMapper.bestTrailer(listOf(video("teaser", "Teaser"), video("plain", "Trailer"), video("official", "Trailer", true)))
-                ?.youtubeKey,
+        assertEquals("official-key", TmdbMapper.bestTrailer(listOf(teaser, plain, official))?.youtubeKey)
+        assertEquals("plain-key", TmdbMapper.bestTrailer(listOf(teaser, plain))?.youtubeKey)
+        assertEquals("teaser-key", TmdbMapper.bestTrailer(listOf(video("clip-key", "Clip"), teaser))?.youtubeKey)
+        assertNull(
+            TmdbMapper.bestTrailer(listOf(video("vimeo-key", "Trailer", site = "Vimeo"), video("clip-key", "Clip"))),
         )
-        assertEquals("plain", TmdbMapper.bestTrailer(listOf(video("teaser", "Teaser"), video("plain", "Trailer")))?.youtubeKey)
-        assertEquals("teaser", TmdbMapper.bestTrailer(listOf(video("clip", "Clip"), video("teaser", "Teaser")))?.youtubeKey)
-        assertNull(TmdbMapper.bestTrailer(listOf(video("vimeo", "Trailer", site = "Vimeo"), video("clip", "Clip"))))
+        assertNull(
+            TmdbMapper.bestTrailer(listOf(video("bad key!", "Trailer", official = true))),
+            "unsafe keys are skipped",
+        )
     }
 }

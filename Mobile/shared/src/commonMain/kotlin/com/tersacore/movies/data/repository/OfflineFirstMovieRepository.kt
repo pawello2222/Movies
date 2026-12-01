@@ -1,6 +1,7 @@
 package com.tersacore.movies.data.repository
 
 import com.tersacore.movies.data.local.db.MoviesDatabase
+import com.tersacore.movies.data.local.storageCall
 import com.tersacore.movies.data.local.toCachedMovie
 import com.tersacore.movies.data.local.toDomain
 import com.tersacore.movies.data.local.toDomainMovie
@@ -13,7 +14,6 @@ import com.tersacore.movies.domain.repository.CachedListing
 import com.tersacore.movies.domain.repository.MovieRepository
 import com.tersacore.movies.platform.Clock
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 
 /** Network-backed catalog with a SQLDelight cache that keeps lists and details available offline. */
 internal class OfflineFirstMovieRepository(
@@ -24,11 +24,11 @@ internal class OfflineFirstMovieRepository(
     private val freshnessMillis: Long = DEFAULT_FRESHNESS_MILLIS,
 ) : MovieRepository {
 
-    override suspend fun cachedListing(category: MovieCategory): CachedListing? = withContext(ioDispatcher) {
-        val state = database.categoryEntryQueries.selectState(category.name).executeAsOneOrNull()
-            ?: return@withContext null
-        val movies = database.categoryEntryQueries.moviesForCategory(category.name).executeAsList().map { it.toDomain() }
-        if (movies.isEmpty()) return@withContext null
+    override suspend fun cachedListing(category: MovieCategory): CachedListing? = storageCall(ioDispatcher) {
+        val queries = database.categoryEntryQueries
+        val state = queries.selectState(category.name).executeAsOneOrNull() ?: return@storageCall null
+        val movies = queries.moviesForCategory(category.name).executeAsList().map { it.toDomain() }
+        if (movies.isEmpty()) return@storageCall null
         CachedListing(
             movies = movies,
             lastPage = state.last_page.toInt(),
@@ -39,18 +39,18 @@ internal class OfflineFirstMovieRepository(
 
     override suspend fun fetchPage(category: MovieCategory, page: Int): MoviePage {
         val result = remote.moviePage(category, page)
-        withContext(ioDispatcher) { store(category, result) }
+        storageCall(ioDispatcher) { store(category, result) }
         return result
     }
 
-    override suspend fun cachedMovie(id: Int): Movie? = withContext(ioDispatcher) {
+    override suspend fun cachedMovie(id: Int): Movie? = storageCall(ioDispatcher) {
         database.cachedMovieQueries.selectById(id.toLong()).executeAsOneOrNull()?.toDomain()
             ?: database.favoriteQueries.selectById(id.toLong()).executeAsOneOrNull()?.toDomainMovie()
     }
 
     override suspend fun fetchDetails(id: Int): MovieDetails {
         val details = remote.movieDetails(id)
-        withContext(ioDispatcher) {
+        storageCall(ioDispatcher) {
             val isCached = database.cachedMovieQueries.selectById(id.toLong()).executeAsOneOrNull() != null
             if (isCached) database.cachedMovieQueries.upsert(details.movie.toCachedMovie())
         }
@@ -63,15 +63,21 @@ internal class OfflineFirstMovieRepository(
     private fun store(category: MovieCategory, page: MoviePage) {
         database.transaction {
             val queries = database.categoryEntryQueries
-            if (page.page == 1) queries.clearCategory(category.name)
+            val isFirstPage = page.page == 1
+            if (isFirstPage) queries.clearCategory(category.name)
             var position = queries.maxPosition(category.name).executeAsOne().max_position ?: -1L
             page.movies.forEach { movie ->
                 database.cachedMovieQueries.upsert(movie.toCachedMovie())
                 position += 1
                 queries.insertEntry(category.name, position, movie.id.toLong())
             }
-            queries.upsertState(category.name, page.page.toLong(), page.totalPages.toLong(), clock.nowEpochMillis())
-            if (page.page == 1) database.cachedMovieQueries.deleteOrphans()
+            val hasState = queries.selectState(category.name).executeAsOneOrNull() != null
+            if (isFirstPage || !hasState) {
+                queries.upsertState(category.name, page.page.toLong(), page.totalPages.toLong(), clock.nowEpochMillis())
+            } else {
+                queries.updateProgress(page.page.toLong(), page.totalPages.toLong(), category.name)
+            }
+            if (isFirstPage) database.cachedMovieQueries.deleteOrphans()
         }
     }
 

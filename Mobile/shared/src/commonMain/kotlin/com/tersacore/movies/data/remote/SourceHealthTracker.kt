@@ -1,21 +1,34 @@
 package com.tersacore.movies.data.remote
 
 import com.tersacore.movies.platform.Clock
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 
 /**
- * A circuit breaker for the backend. After an infrastructure failure the backend is skipped for a cool-down that
- * doubles with each consecutive failure (capped); the first request after the cool-down probes it again.
+ * A circuit breaker for the backend.
+ *
+ * - **Closed:** every request tries the backend.
+ * - **Open:** after an infrastructure failure the backend is skipped for a cool-down that doubles with each
+ *   consecutive failure (capped). Further failures of requests already in flight don't escalate it.
+ * - **Half-open:** once the cool-down ends, exactly one request probes the backend; the rest keep using the
+ *   fallback until the probe answers (or its window lapses, e.g. because the probe was cancelled).
  */
-class SourceHealthTracker internal constructor(
+internal class SourceHealthTracker(
     private val clock: Clock,
     private val baseCooldownMillis: Long = 30_000,
     private val maxCooldownMillis: Long = 5 * 60_000,
+    private val probeWindowMillis: Long = 30_000,
 ) {
-    private data class Circuit(val consecutiveFailures: Int = 0, val openUntilEpochMillis: Long = 0)
+    private data class Circuit(
+        val consecutiveFailures: Int = 0,
+        val openUntilEpochMillis: Long = 0,
+        val probeDeadlineEpochMillis: Long? = null,
+    ) {
+        val isClosed: Boolean get() = consecutiveFailures == 0
+    }
 
     private val circuit = MutableStateFlow(Circuit())
     private val healthy = MutableStateFlow(true)
@@ -23,26 +36,55 @@ class SourceHealthTracker internal constructor(
     /** `false` from the first failure until a request to the backend succeeds again. */
     val isBackendHealthy: StateFlow<Boolean> = healthy.asStateFlow()
 
-    /** Whether the backend should be tried now (closed circuit, or cool-down elapsed). */
-    fun shouldTryBackend(): Boolean = clock.nowEpochMillis() >= circuit.value.openUntilEpochMillis
+    /** When the current cool-down ends (epoch millis), or `null` while the circuit is closed. */
+    val cooldownEndsAt: Flow<Long?> =
+        circuit.map { if (it.isClosed) null else it.openUntilEpochMillis }
 
-    fun recordSuccess() {
+    /** Whether this request may use the backend. In the half-open state only the first caller gets `true`. */
+    fun shouldTryBackend(): Boolean {
+        while (true) {
+            val current = circuit.value
+            if (current.isClosed) return true
+            val now = clock.nowEpochMillis()
+            if (now < current.openUntilEpochMillis) return false
+            val probeInFlight = current.probeDeadlineEpochMillis?.let { now < it } ?: false
+            if (probeInFlight) return false
+            val probing = current.copy(probeDeadlineEpochMillis = now + probeWindowMillis)
+            if (circuit.compareAndSet(current, probing)) return true
+        }
+    }
+
+    /** Records a backend answer. Returns `true` when this recovered a previously unhealthy backend. */
+    fun recordSuccess(): Boolean {
         circuit.value = Circuit()
+        val wasHealthy = healthy.value
         healthy.value = true
+        return !wasHealthy
     }
 
     fun recordFailure() {
-        circuit.update { current ->
+        val now = clock.nowEpochMillis()
+        while (true) {
+            val current = circuit.value
+            val isProbe = current.probeDeadlineEpochMillis != null
+            // A request that started before the circuit opened failing now is the same outage, not a new one.
+            if (!current.isClosed && !isProbe && now < current.openUntilEpochMillis) break
             val failures = current.consecutiveFailures + 1
-            val cooldown = (baseCooldownMillis shl (failures - 1).coerceAtMost(MAX_SHIFT)).coerceAtMost(maxCooldownMillis)
-            Circuit(failures, clock.nowEpochMillis() + cooldown)
+            val shift = (failures - 1).coerceAtMost(MAX_SHIFT)
+            val cooldown = (baseCooldownMillis shl shift).coerceAtMost(maxCooldownMillis)
+            if (circuit.compareAndSet(current, Circuit(failures, now + cooldown))) break
         }
         healthy.value = false
     }
 
-    /** Lets the next request probe the backend immediately ("Check Again"). Health stays as is until it answers. */
+    /** Lets the next request probe the backend immediately ("Check Again", connectivity regained). */
     fun resetCooldown() {
-        circuit.update { it.copy(openUntilEpochMillis = 0) }
+        while (true) {
+            val current = circuit.value
+            if (current.isClosed) return
+            val reset = current.copy(openUntilEpochMillis = 0, probeDeadlineEpochMillis = null)
+            if (circuit.compareAndSet(current, reset)) return
+        }
     }
 
     private companion object {

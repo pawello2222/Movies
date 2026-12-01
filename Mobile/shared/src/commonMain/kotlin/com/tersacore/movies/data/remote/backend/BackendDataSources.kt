@@ -20,11 +20,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 
 /** Catalog data from the Movies backend (`/api/v1`). */
-internal class BackendMovieDataSource(
-    private val client: HttpClient,
-    baseUrl: String,
-    private val language: String,
-) : MovieRemoteDataSource {
+internal class BackendMovieDataSource(private val client: HttpClient, baseUrl: String, private val language: String) :
+    MovieRemoteDataSource {
     private val apiUrl = "${baseUrl.trimEnd('/')}/api/v1"
 
     override suspend fun moviePage(category: MovieCategory, page: Int): MoviePage = remoteCall {
@@ -45,10 +42,8 @@ internal class BackendMovieDataSource(
 }
 
 /** Favorites stored by the Movies backend; 409 on add and 404 on remove count as success (idempotent sync). */
-internal class BackendFavoritesDataSource(
-    private val client: HttpClient,
-    baseUrl: String,
-) : FavoritesRemoteDataSource {
+internal class BackendFavoritesDataSource(private val client: HttpClient, baseUrl: String) :
+    FavoritesRemoteDataSource {
     private val apiUrl = "${baseUrl.trimEnd('/')}/api/v1"
 
     override suspend fun favorites(userId: String): List<RemoteFavorite> = remoteCall {

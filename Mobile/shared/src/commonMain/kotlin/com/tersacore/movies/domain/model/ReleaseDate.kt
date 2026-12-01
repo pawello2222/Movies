@@ -1,11 +1,7 @@
 package com.tersacore.movies.domain.model
 
 /** A calendar date as published by TMDB (`yyyy-MM-dd`), without time zone semantics. */
-data class ReleaseDate(
-    val year: Int,
-    val month: Int,
-    val day: Int,
-) {
+data class ReleaseDate(val year: Int, val month: Int, val day: Int) {
     val isoString: String
         get() = "${year.toString().padStart(4, '0')}-${month.pad()}-${day.pad()}"
 

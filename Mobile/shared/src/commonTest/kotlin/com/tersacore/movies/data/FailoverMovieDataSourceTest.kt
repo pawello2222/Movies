@@ -10,12 +10,12 @@ import com.tersacore.movies.support.FakeMovieRemote
 import com.tersacore.movies.support.TestClock
 import com.tersacore.movies.support.details
 import com.tersacore.movies.support.page
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class FailoverMovieDataSourceTest {
     private val clock = TestClock()
@@ -23,7 +23,8 @@ class FailoverMovieDataSourceTest {
     private val connectivity = PushConnectivityMonitor()
     private val primary = FakeMovieRemote()
     private val fallback = FakeMovieRemote()
-    private val source = FailoverMovieDataSource(primary, fallback, health, connectivity)
+    private var recoveries = 0
+    private val source = FailoverMovieDataSource(primary, fallback, health, connectivity) { recoveries++ }
     private val category = MovieCategory.NOW_PLAYING
 
     @Test
@@ -52,7 +53,7 @@ class FailoverMovieDataSourceTest {
     }
 
     @Test
-    fun probesBackendAgainAfterCooldownAndRecovers() = runTest {
+    fun probesBackendAgainAfterCooldownAndReportsRecovery() = runTest {
         primary.failure = DataError.Server(503)
         fallback.pages[category to 1] = page(1, 1, 2)
         source.moviePage(category, 1)
@@ -64,6 +65,7 @@ class FailoverMovieDataSourceTest {
 
         assertEquals(1, result.movies.single().id)
         assertTrue(health.isBackendHealthy.value)
+        assertEquals(1, recoveries)
     }
 
     @Test
@@ -72,9 +74,40 @@ class FailoverMovieDataSourceTest {
 
         val result = source.movieDetails(5)
 
+        assertEquals(1, primary.detailRequests, "the backend was asked first")
         assertEquals(5, result.movie.id)
         assertTrue(health.isBackendHealthy.value)
         assertTrue(health.shouldTryBackend())
+    }
+
+    @Test
+    fun definitiveAnswerFromBackendWinsWhenFallbackAlsoFails() = runTest {
+        fallback.failure = DataError.Unauthorized
+
+        val error = assertFailsWith<DataException> { source.movieDetails(42) }
+
+        assertEquals(DataError.NotFound, error.error)
+    }
+
+    @Test
+    fun aBackendAnswerProvesItIsAliveAgain() = runTest {
+        health.recordFailure()
+        clock.advance(1_000)
+        fallback.details[5] = details(5)
+
+        source.movieDetails(5)
+
+        assertTrue(health.isBackendHealthy.value, "a 404 from the backend still means it's up")
+    }
+
+    @Test
+    fun clientErrorsDontTripTheCircuit() = runTest {
+        primary.failure = DataError.Client(400)
+        fallback.pages[category to 1] = page(1, 1, 2)
+
+        source.moviePage(category, 1)
+
+        assertTrue(health.isBackendHealthy.value)
     }
 
     @Test
@@ -87,5 +120,16 @@ class FailoverMovieDataSourceTest {
         assertEquals(DataError.Network, error.error)
         assertTrue(fallback.pageRequests.isEmpty())
         assertTrue(health.isBackendHealthy.value)
+    }
+
+    @Test
+    fun backendOnlyModeStillTracksHealth() = runTest {
+        val backendOnly =
+            FailoverMovieDataSource(primary, fallback = null, health = health, connectivity = connectivity)
+        primary.failure = DataError.Timeout
+
+        assertFailsWith<DataException> { backendOnly.moviePage(category, 1) }
+
+        assertFalse(health.isBackendHealthy.value)
     }
 }

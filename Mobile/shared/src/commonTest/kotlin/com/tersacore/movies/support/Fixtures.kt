@@ -25,10 +25,10 @@ fun details(id: Int) = MovieDetails(
     runtimeMinutes = 120,
     genres = listOf("Drama"),
     tagline = "Tagline $id",
-    trailer = Trailer("Official Trailer", "key$id"),
+    trailer = Trailer.of("Official Trailer", "key${id}abc"),
 )
 
-class TestClock(var now: Long = 1_000_000L) : Clock {
+internal class TestClock(var now: Long = 1_000_000L) : Clock {
     override fun nowEpochMillis(): Long = now
 
     fun advance(millis: Long) {

@@ -7,8 +7,10 @@ import com.tersacore.movies.domain.model.MovieDetails
 import com.tersacore.movies.domain.repository.FavoritesRepository
 import com.tersacore.movies.domain.repository.MovieRepository
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -23,7 +25,7 @@ sealed interface DetailsStatus {
 
 data class MovieDetailsState(
     val movieId: Int,
-    /** Shown immediately from the cache (list or favorites); `null` only when the movie was never seen. */
+    /** The cached snapshot (from a list or favorites); `null` until it loads, or if the movie was never cached. */
     val movie: Movie? = null,
     val status: DetailsStatus = DetailsStatus.Loading,
     val isFavorite: Boolean = false,
@@ -52,9 +54,14 @@ internal sealed interface MovieDetailsMutation {
 internal object MovieDetailsReducer {
     fun reduce(state: MovieDetailsState, mutation: MovieDetailsMutation): MovieDetailsState = when (mutation) {
         is MovieDetailsMutation.SnapshotLoaded -> state.copy(movie = mutation.movie ?: state.movie)
+
         MovieDetailsMutation.LoadStarted -> state.copy(status = DetailsStatus.Loading)
-        is MovieDetailsMutation.Loaded -> state.copy(movie = mutation.details.movie, status = DetailsStatus.Loaded(mutation.details))
+
+        is MovieDetailsMutation.Loaded ->
+            state.copy(movie = mutation.details.movie, status = DetailsStatus.Loaded(mutation.details))
+
         is MovieDetailsMutation.Failed -> state.copy(status = DetailsStatus.Failed(mutation.error))
+
         is MovieDetailsMutation.FavoriteStatusChanged -> state.copy(isFavorite = mutation.isFavorite)
     }
 }
@@ -66,7 +73,7 @@ class MovieDetailsStore internal constructor(
     private val favorites: FavoritesRepository,
     dispatcher: CoroutineDispatcher,
 ) {
-    private val core = StoreCore<MovieDetailsState, MovieDetailsMutation>(
+    private val core = StoreCore(
         initialState = MovieDetailsState(movieId = movieId),
         dispatcher = dispatcher,
         reducer = MovieDetailsReducer::reduce,
@@ -75,11 +82,22 @@ class MovieDetailsStore internal constructor(
 
     val state: StateFlow<MovieDetailsState> = core.state
 
-    init {
+    /** Loads the cached snapshot, then the full details, and observes the favorite state. Idempotent. */
+    fun start() = core.startOnce {
+        val movieId = core.currentState.movieId
         favorites.favoriteIds
             .onEach { ids -> core.mutate(MovieDetailsMutation.FavoriteStatusChanged(movieId in ids)) }
+            // The heart simply stops updating if the local database fails; details keep working.
+            .catch { }
             .launchIn(core.scope)
-        core.scope.launch { core.mutate(MovieDetailsMutation.SnapshotLoaded(movies.cachedMovie(movieId))) }
+        core.scope.launch {
+            val snapshot = try {
+                movies.cachedMovie(movieId)
+            } catch (e: DataException) {
+                null
+            }
+            core.mutate(MovieDetailsMutation.SnapshotLoaded(snapshot))
+        }
         load()
     }
 
@@ -106,6 +124,6 @@ class MovieDetailsStore internal constructor(
 
     private fun toggleFavorite() {
         val movie = core.currentState.displayedMovie ?: return
-        core.scope.launch { favorites.toggle(movie) }
+        core.scope.launch(start = CoroutineStart.UNDISPATCHED) { runCatchingData { favorites.toggle(movie) } }
     }
 }

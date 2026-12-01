@@ -10,15 +10,15 @@ import com.tersacore.movies.support.TestClock
 import com.tersacore.movies.support.createTestDriver
 import com.tersacore.movies.support.details
 import com.tersacore.movies.support.page
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestDispatcher
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.runTest
 
 class OfflineFirstMovieRepositoryTest {
     private val clock = TestClock()
@@ -95,6 +95,22 @@ class OfflineFirstMovieRepositoryTest {
         assertTrue(repo.isFresh(fetchedAt))
         clock.advance(1_000)
         assertFalse(repo.isFresh(fetchedAt))
+    }
+
+    @Test
+    fun laterPagesDontMakeTheListingFresher() = runTest {
+        val repo = repository(StandardTestDispatcher(testScheduler))
+        remote.pages[category to 1] = page(1, 3, 1)
+        remote.pages[category to 2] = page(2, 3, 2)
+        repo.fetchPage(category, 1)
+        val firstFetch = repo.cachedListing(category)?.fetchedAtEpochMillis
+
+        clock.advance(900)
+        repo.fetchPage(category, 2)
+
+        val listing = repo.cachedListing(category)
+        assertEquals(firstFetch, listing?.fetchedAtEpochMillis)
+        assertEquals(2, listing?.lastPage)
     }
 
     @Test

@@ -16,11 +16,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.test.runTest
-import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 
 class RemoteDataSourceTest {
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
@@ -96,6 +96,13 @@ class RemoteDataSourceTest {
         val source = tmdb { throw IOException("connection refused") }
 
         assertError(DataError.Network) { source.moviePage(MovieCategory.NOW_PLAYING, 1) }
+    }
+
+    @Test
+    fun mapsUnexpectedExceptionsToUnknownInsteadOfCrashing() = runTest {
+        val source = tmdb { throw IllegalStateException("engine closed") }
+
+        assertError(DataError.Unknown("engine closed")) { source.moviePage(MovieCategory.NOW_PLAYING, 1) }
     }
 
     @Test

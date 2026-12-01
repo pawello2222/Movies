@@ -15,42 +15,51 @@ internal object BackendMapper {
         movies = dto.results.map(::movie),
     )
 
-    fun movie(dto: BackendMovieDto): Movie = Movie(
-        id = dto.id,
-        title = dto.title,
-        overview = dto.overview,
-        releaseDate = ReleaseDate.parse(dto.releaseDate),
-        voteAverage = dto.voteAverage,
-        voteCount = dto.voteCount,
-        posterUrl = dto.posterUrl,
-        backdropUrl = dto.backdropUrl,
-    )
+    fun movie(dto: BackendMovieDto): Movie = with(dto) {
+        movieOf(id, title, overview, releaseDate, voteAverage, voteCount, posterUrl, backdropUrl)
+    }
 
-    fun details(dto: BackendDetailsDto): MovieDetails = MovieDetails(
-        movie = Movie(
-            id = dto.id,
-            title = dto.title,
-            overview = dto.overview,
-            releaseDate = ReleaseDate.parse(dto.releaseDate),
-            voteAverage = dto.voteAverage,
-            voteCount = dto.voteCount,
-            posterUrl = dto.posterUrl,
-            backdropUrl = dto.backdropUrl,
-        ),
-        runtimeMinutes = dto.runtime?.takeIf { it > 0 },
-        genres = dto.genres,
-        tagline = dto.tagline?.takeIf { it.isNotBlank() },
-        trailer = dto.trailer
-            ?.takeIf { it.site.equals("YouTube", ignoreCase = true) && it.key.isNotBlank() }
-            ?.let { Trailer(name = it.name, youtubeKey = it.key) },
-    )
+    fun details(dto: BackendDetailsDto): MovieDetails = with(dto) {
+        MovieDetails(
+            movie = movieOf(id, title, overview, releaseDate, voteAverage, voteCount, posterUrl, backdropUrl),
+            runtimeMinutes = runtime?.takeIf { it > 0 },
+            genres = genres,
+            tagline = tagline?.takeIf { it.isNotBlank() },
+            trailer = trailer
+                ?.takeIf { it.site.equals("YouTube", ignoreCase = true) }
+                ?.let { Trailer.of(name = it.name, key = it.key) },
+        )
+    }
 
     fun favorite(dto: BackendFavoriteDto): RemoteFavorite = RemoteFavorite(
         movieId = dto.movieId,
         title = dto.title,
+        overview = dto.overview,
         posterUrl = dto.posterUrl,
+        backdropUrl = dto.backdropUrl,
         releaseDate = dto.releaseDate,
         voteAverage = dto.voteAverage,
+        voteCount = dto.voteCount,
         addedAtEpochMillis = dto.addedAt?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() },
+    )
+
+    private fun movieOf(
+        id: Int,
+        title: String,
+        overview: String,
+        releaseDate: String?,
+        voteAverage: Double,
+        voteCount: Int,
+        posterUrl: String?,
+        backdropUrl: String?,
+    ) = Movie(
+        id = id,
+        title = title,
+        overview = overview,
+        releaseDate = ReleaseDate.parse(releaseDate),
+        voteAverage = voteAverage,
+        voteCount = voteCount,
+        posterUrl = posterUrl,
+        backdropUrl = backdropUrl,
     )
 }

@@ -6,14 +6,14 @@ import com.tersacore.movies.domain.model.MovieDetails
 import com.tersacore.movies.domain.model.MoviePage
 
 /** Cached pages of one category, in display order. */
-data class CachedListing(
+internal data class CachedListing(
     val movies: List<Movie>,
     val lastPage: Int,
     val totalPages: Int,
     val fetchedAtEpochMillis: Long,
 )
 
-interface MovieRepository {
+internal interface MovieRepository {
     /** Everything cached for [category], or `null` when nothing is cached. */
     suspend fun cachedListing(category: MovieCategory): CachedListing?
 

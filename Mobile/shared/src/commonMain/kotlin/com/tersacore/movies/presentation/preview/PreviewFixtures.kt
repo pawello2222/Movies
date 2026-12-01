@@ -1,18 +1,18 @@
 package com.tersacore.movies.presentation.preview
 
-import com.tersacore.movies.domain.model.DataError
+import com.tersacore.movies.domain.error.DataError
 import com.tersacore.movies.domain.model.FavoriteMovie
 import com.tersacore.movies.domain.model.Movie
 import com.tersacore.movies.domain.model.MovieCategory
 import com.tersacore.movies.domain.model.MovieDetails
 import com.tersacore.movies.domain.model.ReleaseDate
 import com.tersacore.movies.domain.model.Trailer
-import com.tersacore.movies.presentation.DetailsStatus
-import com.tersacore.movies.presentation.FavoritesState
-import com.tersacore.movies.presentation.ListStatus
-import com.tersacore.movies.presentation.MovieDetailsState
-import com.tersacore.movies.presentation.MovieListItem
-import com.tersacore.movies.presentation.MovieListState
+import com.tersacore.movies.presentation.favorites.FavoritesState
+import com.tersacore.movies.presentation.moviedetails.DetailsStatus
+import com.tersacore.movies.presentation.moviedetails.MovieDetailsState
+import com.tersacore.movies.presentation.movielist.ListStatus
+import com.tersacore.movies.presentation.movielist.MovieListItem
+import com.tersacore.movies.presentation.movielist.MovieListState
 
 /**
  * Deterministic screen states for previews and snapshot tests on every platform, so iOS and Android render

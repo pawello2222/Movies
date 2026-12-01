@@ -4,8 +4,8 @@ import com.tersacore.movies.data.remote.FavoritesRemoteDataSource
 import com.tersacore.movies.data.remote.MovieRemoteDataSource
 import com.tersacore.movies.data.remote.RemoteFavorite
 import com.tersacore.movies.data.repository.LocalFirstFavoritesRepository
-import com.tersacore.movies.domain.model.DataError
-import com.tersacore.movies.domain.model.DataException
+import com.tersacore.movies.domain.error.DataError
+import com.tersacore.movies.domain.error.DataException
 import com.tersacore.movies.domain.model.Movie
 import com.tersacore.movies.domain.model.MovieCategory
 import com.tersacore.movies.domain.model.MovieDetails

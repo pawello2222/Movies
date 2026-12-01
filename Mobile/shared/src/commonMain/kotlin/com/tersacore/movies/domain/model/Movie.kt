@@ -11,16 +11,3 @@ data class Movie(
     val posterUrl: String?,
     val backdropUrl: String?,
 )
-
-/** Extra details that only a network fetch provides. */
-data class MovieDetails(
-    val movie: Movie,
-    val runtimeMinutes: Int?,
-    val genres: List<String>,
-    val tagline: String?,
-    val trailer: Trailer?,
-)
-
-data class MoviePage(val page: Int, val totalPages: Int, val movies: List<Movie>)
-
-data class FavoriteMovie(val movie: Movie, val addedAtEpochMillis: Long)

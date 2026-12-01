@@ -1,0 +1,32 @@
+name: iOS snapshots
+
+# Manual only: snapshot references are recorded on iPhone 18 Pro / iOS 27.2 and only compare reliably on that exact
+# runtime. Run this on a runner that provides it (e.g. a self-hosted Mac); hosted runners usually ship other runtimes.
+on:
+  workflow_dispatch:
+    inputs:
+      simulator:
+        description: Simulator the references were recorded on
+        default: iPhone 18 Pro
+        required: true
+
+jobs:
+  snapshots:
+    name: Screen snapshots
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Compare screen snapshots
+        working-directory: Mobile/iosApp
+        run: |
+          xcodebuild -project Movies.xcodeproj -scheme Movies \
+            -destination "platform=iOS Simulator,name=${{ inputs.simulator }}" \
+            -only-testing:MoviesTests/ScreenSnapshotTests test

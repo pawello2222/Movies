@@ -1,0 +1,117 @@
+{
+  "source": "TMDB via the Movies backend; upcoming dates shifted +5 years",
+  "nowPlaying": [
+    {
+      "id": 1300968,
+      "title": "The Hunger Games: Sunrise on the Reaping",
+      "overview": "Return to the world of Panem 24 years before Katniss Everdeen volunteers in her sister's place, commencing on the morning of the reaping of the 50th Hunger Games, also known as the Second Quarter Quell.",
+      "releaseDate": "2026-11-18",
+      "voteAverage": 7.6,
+      "voteCount": 498,
+      "posterUrl": "fixture://poster/1300968"
+    },
+    {
+      "id": 1263337,
+      "title": "Heart of the Beast",
+      "overview": "After a harrowing plane crash, Special Forces officer James Belmont and his combat dog, Odin, find themselves stranded deep in the Alaskan wilderness. Together, they are forced into a brutal fight for survival against the elements.",
+      "releaseDate": "2026-09-23",
+      "voteAverage": 7.945,
+      "voteCount": 1351,
+      "posterUrl": "fixture://poster/1263337"
+    },
+    {
+      "id": 1400837,
+      "title": "Other Mommy",
+      "overview": "Young Bela forms a relationship with a sinister entity in her home that looks uncannily like her own mother, drawing her into a terrifying and increasingly dark world.",
+      "releaseDate": "2026-10-07",
+      "voteAverage": 6.585,
+      "voteCount": 697,
+      "posterUrl": "fixture://poster/1400837"
+    },
+    {
+      "id": 1058424,
+      "title": "Hope",
+      "overview": "In the remote South Korean village of Hope Harbor, police chief Bum-seok and officer Sung-ae are called to investigate a mysterious creature wreaking havoc on the community. But all is not as it seems, and perceptions can be misleading. What begins as ignorance plants the seed of disaster, escalating through human conflict into a tragedy of cosmic proportions.",
+      "releaseDate": "2026-07-15",
+      "voteAverage": 6.918,
+      "voteCount": 820,
+      "posterUrl": "fixture://poster/1058424"
+    },
+    {
+      "id": 1765072,
+      "title": "You Can See Everything",
+      "overview": "Thirty-four days before she's sent to prison, notorious Silicon Valley founder Elizabeth Holmes invites a skeptical film crew to document her every move. What begins as an intimate portrait of an enigmatic felon becomes a mind-bending three-year journey into the abyss.",
+      "releaseDate": "2026-10-16",
+      "voteAverage": 8.427,
+      "voteCount": 322,
+      "posterUrl": "fixture://poster/1765072"
+    },
+    {
+      "id": 1595124,
+      "title": "Steps",
+      "overview": "After being blamed for disrupting the Royal Ball with a stolen magic wand, a misunderstood stepsister accidentally turns her sister into a frog and must team up with Cinderella and an unlikely ally to save the kingdom and rewrite their fairytale ending.",
+      "releaseDate": "2026-11-20",
+      "voteAverage": 7.158,
+      "voteCount": 155,
+      "posterUrl": "fixture://poster/1595124"
+    }
+  ],
+  "upcoming": [
+    {
+      "id": 1003596,
+      "title": "Avengers: Doomsday",
+      "overview": "Beloved heroes from three distinct universes are set on a deadly collision course and face an existential threat unlike anything they've ever encountered.",
+      "releaseDate": "2031-12-16",
+      "voteAverage": 0.0,
+      "voteCount": 0,
+      "posterUrl": "fixture://poster/1003596"
+    },
+    {
+      "id": 969681,
+      "title": "Spider-Man: Brand New Day",
+      "overview": "Fighting crime full-time as Spider-Man in a world that doesn't remember him—and the pressure of seeing his old friends move on without him—sparks a change in Peter Parker he may not have the power to control. But that transformation might also be the only thing that can stop a shocking new threat to the city and those he loves - a powerful villain no one can even see.",
+      "releaseDate": "2031-07-29",
+      "voteAverage": 8.449,
+      "voteCount": 7247,
+      "posterUrl": "fixture://poster/969681"
+    },
+    {
+      "id": 1765072,
+      "title": "You Can See Everything",
+      "overview": "Thirty-four days before she's sent to prison, notorious Silicon Valley founder Elizabeth Holmes invites a skeptical film crew to document her every move. What begins as an intimate portrait of an enigmatic felon becomes a mind-bending three-year journey into the abyss.",
+      "releaseDate": "2031-10-16",
+      "voteAverage": 8.427,
+      "voteCount": 322,
+      "posterUrl": "fixture://poster/1765072"
+    },
+    {
+      "id": 1538497,
+      "title": "Hexed",
+      "overview": "An impulsive and unconventional teenage girl named Billie discovers secret magical abilities which, once unleashed, hurtle her into a spectacle-filled journey out of suburbia and into a vast witch realm called Hexe. Forced to team up with her cautious mother, Alice, they uncover family mysteries that could change the world of witches forever.",
+      "releaseDate": "2031-11-25",
+      "voteAverage": 6.486,
+      "voteCount": 73,
+      "posterUrl": "fixture://poster/1538497"
+    }
+  ],
+  "details": {
+    "id": 1300968,
+    "title": "The Hunger Games: Sunrise on the Reaping",
+    "overview": "Return to the world of Panem 24 years before Katniss Everdeen volunteers in her sister's place, commencing on the morning of the reaping of the 50th Hunger Games, also known as the Second Quarter Quell.",
+    "releaseDate": "2026-11-18",
+    "voteAverage": 7.646,
+    "voteCount": 501,
+    "posterUrl": "fixture://poster/1300968",
+    "runtime": 159,
+    "genres": [
+      "Science Fiction",
+      "Action",
+      "Adventure"
+    ],
+    "tagline": "Welcome to the Second Quarter Quell.",
+    "trailer": {
+      "name": "Official Fan Edit Trailer",
+      "key": "Dr060OLTodE"
+    }
+  }
+}

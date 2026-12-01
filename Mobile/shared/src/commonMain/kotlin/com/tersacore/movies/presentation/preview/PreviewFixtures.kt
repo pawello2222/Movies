@@ -15,54 +15,40 @@ import com.tersacore.movies.presentation.movielist.MovieListItem
 import com.tersacore.movies.presentation.movielist.MovieListState
 
 /**
- * Deterministic screen states for previews and snapshot tests on every platform, so iOS and Android render
- * exactly the same cases. Poster URLs use the `preview://poster/<id>` scheme; platforms map them to local art.
+ * Deterministic screen states for previews and snapshot tests on every platform, built from one set of movies so
+ * iOS and Android render exactly the same cases. Snapshot tests pass the recorded demo movies
+ * (`MoviesTests/Fixtures/demo-movies.json`); [placeholder] needs no data.
  */
-object PreviewFixtures {
-    private val titles = listOf(
-        "The Long Tide",
-        "Ember & Ash",
-        "Northlight",
-        "Saltwater Kings",
-        "A Quiet Orbit",
-        "Copper Valley",
-        "Paper Lanterns",
-        "The Last Ferry",
-    )
+class PreviewFixtures(
+    /** At least six released movies; the second and fifth are favorites. */
+    private val nowPlaying: List<Movie>,
+    /** Unreleased movies (release dates in the future). */
+    private val upcoming: List<Movie>,
+    private val details: MovieDetails,
+) {
+    init {
+        require(nowPlaying.size >= MIN_NOW_PLAYING) { "PreviewFixtures needs at least $MIN_NOW_PLAYING movies" }
+        require(upcoming.isNotEmpty()) { "PreviewFixtures needs at least one upcoming movie" }
+    }
 
-    private val upcomingDate = ReleaseDate(2031, 2, 12)
+    private val favoriteIds = setOf(nowPlaying[1].id, nowPlaying[4].id)
 
-    fun movie(index: Int, released: Boolean = true): Movie = Movie(
-        id = index + 1,
-        title = titles[index % titles.size],
-        overview = "A lighthouse keeper's daughter returns to the island she fled, only to find the tide " +
-            "has been keeping her secrets. A quiet, sweeping drama about the places that raise us.",
-        releaseDate = if (released) ReleaseDate(2024 + index % 3, 3 + index % 9, 1 + index) else upcomingDate,
-        voteAverage = 6.4 + (index % 6) * 0.3,
-        voteCount = 1200 + index * 211,
-        posterUrl = "preview://poster/${index + 1}",
-        backdropUrl = null,
-    )
-
-    private fun items(count: Int, favorites: Set<Int> = setOf(2, 5)): List<MovieListItem> =
-        (0 until count).map { MovieListItem(movie(it), isFavorite = it + 1 in favorites) }
+    private fun items(movies: List<Movie>) = movies.map { MovieListItem(it, isFavorite = it.id in favoriteIds) }
 
     // MARK: Movie list
 
     fun listLoading(): MovieListState = MovieListState(status = ListStatus.LoadingFirstPage)
 
-    fun listLoaded(category: MovieCategory = MovieCategory.NOW_PLAYING): MovieListState = MovieListState(
-        category = category,
-        items = items(6),
+    fun listLoaded(): MovieListState = MovieListState(
+        category = MovieCategory.NOW_PLAYING,
+        items = items(nowPlaying),
         status = ListStatus.Idle,
         loadedPage = 1,
         totalPages = 5,
-        favoriteIds = setOf(2, 5),
+        favoriteIds = favoriteIds,
     )
 
-    fun listUpcoming(): MovieListState = listLoaded(MovieCategory.UPCOMING).copy(
-        items = (0 until 4).map { MovieListItem(movie(it, released = false), isFavorite = false) },
-    )
+    fun listUpcoming(): MovieListState = listLoaded().copy(category = MovieCategory.UPCOMING, items = items(upcoming))
 
     fun listLoadingNextPage(): MovieListState = listLoaded().copy(status = ListStatus.LoadingNextPage)
 
@@ -78,33 +64,75 @@ object PreviewFixtures {
 
     // MARK: Details
 
-    fun detailsLoading(): MovieDetailsState = MovieDetailsState(movieId = 1, movie = movie(0))
+    fun detailsLoading(): MovieDetailsState = MovieDetailsState(movieId = details.movie.id, movie = details.movie)
 
     fun detailsLoaded(): MovieDetailsState = MovieDetailsState(
-        movieId = 1,
-        movie = movie(0),
-        status = DetailsStatus.Loaded(
-            MovieDetails(
-                movie = movie(0),
-                runtimeMinutes = 128,
-                genres = listOf("Drama", "Mystery"),
-                tagline = null,
-                trailer = Trailer.of("Official Trailer", "previewKey01"),
-            ),
-        ),
+        movieId = details.movie.id,
+        movie = details.movie,
+        status = DetailsStatus.Loaded(details),
         isFavorite = true,
     )
 
-    fun detailsFailed(): MovieDetailsState =
-        MovieDetailsState(movieId = 1, movie = movie(0), status = DetailsStatus.Failed(DataError.Network))
+    fun detailsFailed(): MovieDetailsState = MovieDetailsState(
+        movieId = details.movie.id,
+        movie = details.movie,
+        status = DetailsStatus.Failed(DataError.Network),
+    )
 
     // MARK: Favorites
 
     fun favoritesEmpty(): FavoritesState = FavoritesState(isLoading = false)
 
     fun favoritesList(): FavoritesState = FavoritesState(
-        favorites = listOf(movie(1), movie(4), movie(6, released = false))
+        favorites = listOf(nowPlaying[1], nowPlaying[4], upcoming.first())
             .mapIndexed { index, movie -> FavoriteMovie(movie, addedAtEpochMillis = 1_000L - index) },
         isLoading = false,
     )
+
+    companion object {
+        private const val MIN_NOW_PLAYING = 6
+
+        /** Generated movies with `preview://poster/<id>` art, for previews that have no recorded data at hand. */
+        val placeholder: PreviewFixtures by lazy {
+            val released = (0 until MIN_NOW_PLAYING).map {
+                placeholderMovie(
+                    it,
+                    ReleaseDate(
+                        2024 + it % 3,
+                        3 + it,
+                        1 + it,
+                    ),
+                )
+            }
+            val upcoming = (0 until 4).map { placeholderMovie(MIN_NOW_PLAYING + it, ReleaseDate(2031, 2 + it, 12)) }
+            PreviewFixtures(
+                nowPlaying = released,
+                upcoming = upcoming,
+                details = MovieDetails(
+                    movie = released.first(),
+                    runtimeMinutes = 128,
+                    genres = listOf("Drama", "Mystery"),
+                    tagline = null,
+                    trailer = Trailer.of("Official Trailer", "previewKey01"),
+                ),
+            )
+        }
+
+        private val placeholderTitles = listOf(
+            "The Long Tide", "Ember & Ash", "Northlight", "Saltwater Kings", "A Quiet Orbit",
+            "Copper Valley", "Paper Lanterns", "The Last Ferry", "Glass Harbour", "Night Train",
+        )
+
+        private fun placeholderMovie(index: Int, releaseDate: ReleaseDate) = Movie(
+            id = index + 1,
+            title = placeholderTitles[index % placeholderTitles.size],
+            overview = "A lighthouse keeper's daughter returns to the island she fled, only to find the tide " +
+                "has been keeping her secrets.",
+            releaseDate = releaseDate,
+            voteAverage = 6.4 + (index % 6) * 0.3,
+            voteCount = 1200 + index * 211,
+            posterUrl = "preview://poster/${index + 1}",
+            backdropUrl = null,
+        )
+    }
 }

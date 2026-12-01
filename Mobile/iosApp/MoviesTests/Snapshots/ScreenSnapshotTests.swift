@@ -5,13 +5,13 @@ import Testing
 
 @testable import Movies
 
-/// Every screen state from the shared `PreviewFixtures` in light and dark; the five screens whose layout changes most
+/// Every screen state from the shared `PreviewFixtures`, built from the recorded demo movies, in light and dark; the five screens whose layout changes most
 /// with text size are also recorded at an accessibility text size (kept to those to limit reference image size).
 /// Run once with missing references to record them; later runs compare.
 @MainActor
 @Suite(.serialized, .snapshots(record: .missing))
 struct ScreenSnapshotTests {
-    private let fixtures = PreviewFixtures.shared
+    private let fixtures = DemoFixtures.preview
 
     // MARK: - Movie list
 
@@ -23,7 +23,7 @@ struct ScreenSnapshotTests {
     @Test(arguments: SnapshotVariant.allCases)
     func movieListLoaded(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
-            ListScreen(state: fixtures.listLoaded(category: .nowPlaying)),
+            ListScreen(state: fixtures.listLoaded()),
             named: "list-loaded",
             variant: variant
         )
@@ -91,7 +91,7 @@ struct ScreenSnapshotTests {
     @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListLimitedMode(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
-            ListScreen(state: fixtures.listLoaded(category: .nowPlaying), health: .limited),
+            ListScreen(state: fixtures.listLoaded(), health: .limited),
             named: "list-limited",
             variant: variant
         )

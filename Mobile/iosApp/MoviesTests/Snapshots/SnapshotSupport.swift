@@ -54,7 +54,12 @@ func assertScreenSnapshot(
     let host = UIHostingController(
         rootView:
             view
-            .environment(\.posterImageOverride, PosterImageOverride(image: SnapshotPosters.image(for:)))
+            .environment(\.posterImageOverride, PosterImageOverride(image: DemoFixtures.poster(for:)))
+            // Entrance fades and the skeleton shimmer would otherwise be captured mid-animation, differently per run.
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
     )
     let failure = verifySnapshot(
         of: host,
@@ -121,33 +126,6 @@ private extension UIImage {
         format.preferredRange = .standard
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             draw(in: CGRect(origin: .zero, size: size))
-        }
-    }
-}
-
-/// Deterministic poster art for `preview://poster/<id>` URLs: a distinct gradient per movie.
-enum SnapshotPosters {
-    private static let palette: [(UIColor, UIColor)] = [
-        (.systemTeal, .systemIndigo), (.systemOrange, .systemRed), (.systemMint, .systemBlue),
-        (.systemYellow, .systemBrown), (.systemPink, .systemPurple), (.systemGreen, .systemTeal),
-        (.systemCyan, .systemGray), (.systemRed, .systemOrange),
-    ]
-
-    static func image(for url: String) -> UIImage? {
-        guard url.hasPrefix("preview://poster/"), let id = Int(url.split(separator: "/").last ?? "") else { return nil }
-        let (top, bottom) = palette[(id - 1) % palette.count]
-        let size = CGSize(width: 200, height: 300)
-        return UIGraphicsImageRenderer(size: size).image { context in
-            let colors = [top.cgColor, bottom.cgColor] as CFArray
-            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])
-            if let gradient {
-                context.cgContext.drawLinearGradient(
-                    gradient,
-                    start: .zero,
-                    end: CGPoint(x: size.width, y: size.height),
-                    options: []
-                )
-            }
         }
     }
 }

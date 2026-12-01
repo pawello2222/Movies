@@ -1,12 +1,18 @@
-package com.tersacore.movies.movies
+package com.tersacore.movies.movies.tmdb
 
+import com.tersacore.movies.movies.MAX_PAGE
+import com.tersacore.movies.movies.MAX_RESULTS
+import com.tersacore.movies.movies.MovieDetails
+import com.tersacore.movies.movies.MoviePage
+import com.tersacore.movies.movies.MovieSummary
+import com.tersacore.movies.movies.Trailer
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import org.slf4j.LoggerFactory
 
 private const val YOUTUBE = "YouTube"
 
-private val log = LoggerFactory.getLogger("com.tersacore.movies.movies.TmdbMappers")
+private val log = LoggerFactory.getLogger("com.tersacore.movies.movies.tmdb.TmdbMapper")
 
 /** A YouTube video with everything needed to play it. */
 private data class PlayableVideo(val name: String, val key: String, val type: String, val official: Boolean)

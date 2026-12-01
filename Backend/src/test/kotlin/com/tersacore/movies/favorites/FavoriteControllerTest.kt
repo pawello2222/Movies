@@ -1,8 +1,8 @@
 package com.tersacore.movies.favorites
 
-import com.tersacore.movies.common.ImageUrlResolver
-import com.tersacore.movies.common.TmdbProperties
 import com.tersacore.movies.movies.MovieNotFoundException
+import com.tersacore.movies.movies.tmdb.ImageUrlResolver
+import com.tersacore.movies.movies.tmdb.TmdbProperties
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID

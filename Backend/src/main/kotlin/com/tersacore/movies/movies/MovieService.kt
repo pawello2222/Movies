@@ -1,6 +1,7 @@
 package com.tersacore.movies.movies
 
 import com.tersacore.movies.common.CacheConfig
+import com.tersacore.movies.movies.tmdb.TmdbClient
 import org.springframework.cache.Cache
 import org.springframework.cache.CacheManager
 import org.springframework.cache.annotation.Cacheable

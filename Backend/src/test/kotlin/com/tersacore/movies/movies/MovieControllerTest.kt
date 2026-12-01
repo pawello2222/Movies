@@ -1,7 +1,10 @@
 package com.tersacore.movies.movies
 
-import com.tersacore.movies.common.ImageUrlResolver
-import com.tersacore.movies.common.TmdbProperties
+import com.tersacore.movies.movies.tmdb.ImageUrlResolver
+import com.tersacore.movies.movies.tmdb.TmdbProperties
+import com.tersacore.movies.movies.tmdb.TmdbRateLimitedException
+import com.tersacore.movies.movies.tmdb.TmdbTimeoutException
+import com.tersacore.movies.movies.tmdb.TmdbUnavailableException
 import java.time.LocalDate
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

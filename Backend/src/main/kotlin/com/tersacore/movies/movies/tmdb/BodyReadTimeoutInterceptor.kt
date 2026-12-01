@@ -1,4 +1,4 @@
-package com.tersacore.movies.movies
+package com.tersacore.movies.movies.tmdb
 
 import java.io.FilterInputStream
 import java.io.IOException

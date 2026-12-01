@@ -1,6 +1,6 @@
 package com.tersacore.movies.movies
 
-import com.tersacore.movies.common.ImageUrlResolver
+import com.tersacore.movies.movies.tmdb.ImageUrlResolver
 import org.springframework.stereotype.Component
 
 /** Maps the movie domain model to API DTOs, resolving image paths to absolute URLs. */

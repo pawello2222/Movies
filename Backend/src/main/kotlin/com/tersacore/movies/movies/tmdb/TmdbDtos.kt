@@ -1,4 +1,4 @@
-package com.tersacore.movies.movies
+package com.tersacore.movies.movies.tmdb
 
 import tools.jackson.databind.PropertyNamingStrategies
 import tools.jackson.databind.annotation.JsonNaming

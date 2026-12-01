@@ -102,7 +102,7 @@ A validation problem looks like this:
 
 **Spring Data JDBC instead of JPA.** A favorite is a single immutable row. Spring Data JDBC maps it to an immutable Kotlin `data class` with no proxies, lazy loading, dirty checking or session to reason about. The composite primary key `(user_id, movie_id)` is an embedded id. Because the id is assigned by the caller, inserts go through `JdbcAggregateOperations.insert` rather than `save`, which would issue an UPDATE.
 
-**Feature packages.** The code lives in `movies/` (TMDB client, catalog service, DTOs, controller), `favorites/` (entity, repository, service, controller) and `common/` (configuration, problem handling, OpenAPI). Each controller implements an `…Api` interface that holds the HTTP mapping, validation and OpenAPI documentation, so the controller only contains behaviour.
+**Feature packages.** The code lives in `movies/` (catalog service, DTOs, controller, with everything TMDB-specific in `movies/tmdb/`: client, DTOs, mapper, configuration, exceptions), `favorites/` (entity, repository, service, controller) and `common/` (configuration, problem handling, OpenAPI). Each controller implements an `…Api` interface that holds the HTTP mapping, validation and OpenAPI documentation, so the controller only contains behaviour.
 
 **Three model layers for movies.** TMDB response DTOs are mapped to a small domain model, which is cached and then mapped to the API DTOs. The API shape doesn't depend on TMDB's, and favorites can snapshot the domain model, keeping the poster *path* so the image base URL stays configurable.
 

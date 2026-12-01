@@ -1,5 +1,10 @@
-package com.tersacore.movies.movies
+package com.tersacore.movies.movies.tmdb
 
+import com.tersacore.movies.movies.Language
+import com.tersacore.movies.movies.MovieCategory
+import com.tersacore.movies.movies.MovieDetails
+import com.tersacore.movies.movies.MovieNotFoundException
+import com.tersacore.movies.movies.MoviePage
 import java.net.SocketTimeoutException
 import java.net.http.HttpTimeoutException
 import java.time.ZonedDateTime

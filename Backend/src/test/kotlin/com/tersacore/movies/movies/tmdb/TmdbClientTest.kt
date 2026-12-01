@@ -1,5 +1,12 @@
-package com.tersacore.movies.movies
+package com.tersacore.movies.movies.tmdb
 
+import com.tersacore.movies.movies.Language
+import com.tersacore.movies.movies.MAX_PAGE
+import com.tersacore.movies.movies.MAX_RESULTS
+import com.tersacore.movies.movies.MovieCategory
+import com.tersacore.movies.movies.MovieNotFoundException
+import com.tersacore.movies.movies.MovieSummary
+import com.tersacore.movies.movies.Trailer
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.time.LocalDate

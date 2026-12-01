@@ -2,6 +2,7 @@ package com.tersacore.movies.support
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import com.tersacore.movies.movies.Trailer
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.time.Duration

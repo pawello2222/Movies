@@ -1,6 +1,6 @@
-package com.tersacore.movies.movies
+package com.tersacore.movies.movies.tmdb
 
-import com.tersacore.movies.common.TmdbProperties
+import com.tersacore.movies.movies.tmdb.TmdbProperties
 import java.net.http.HttpClient
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

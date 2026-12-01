@@ -1,4 +1,4 @@
-package com.tersacore.movies.common
+package com.tersacore.movies.movies.tmdb
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

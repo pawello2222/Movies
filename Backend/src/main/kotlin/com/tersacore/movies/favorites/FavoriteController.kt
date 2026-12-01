@@ -1,6 +1,6 @@
 package com.tersacore.movies.favorites
 
-import com.tersacore.movies.common.ImageUrlResolver
+import com.tersacore.movies.movies.tmdb.ImageUrlResolver
 import java.util.UUID
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController

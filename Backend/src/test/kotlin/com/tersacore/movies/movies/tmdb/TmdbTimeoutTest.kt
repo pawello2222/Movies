@@ -1,6 +1,7 @@
-package com.tersacore.movies.movies
+package com.tersacore.movies.movies.tmdb
 
-import com.tersacore.movies.common.TmdbProperties
+import com.tersacore.movies.movies.Language
+import com.tersacore.movies.movies.tmdb.TmdbProperties
 import com.tersacore.movies.support.StubTmdbServer
 import java.time.Duration
 import org.assertj.core.api.Assertions.assertThat

@@ -1,8 +1,8 @@
 import Shared
 import SwiftUI
 
-/// Renders a `MovieListState`: the category bar, then a poster grid or a full-screen state.
-/// Holds no logic; every action is sent back as an intent.
+/// Renders a `MovieListState`: the category filter, then a poster grid or a full-screen state. The filter scrolls
+/// with the content (nothing ever slides underneath it). Holds no logic; every action is sent back as an intent.
 struct MovieListContent: View {
     let state: MovieListState
     let health: AppHealth
@@ -17,9 +17,12 @@ struct MovieListContent: View {
 
     var body: some View {
         ScrollView {
-            content
-                .animation(Theme.Motion.categorySwitch, value: state.category)
-                .animation(Theme.Motion.itemsAppear, value: state.items.count)
+            VStack(spacing: 0) {
+                CategoryPicker(selection: state.category) { send(MovieListIntentSelectCategory(category: $0)) }
+                content
+                    .animation(Theme.Motion.categorySwitch, value: state.category)
+                    .animation(Theme.Motion.itemsAppear, value: state.items.count)
+            }
         }
         .scrollPosition($position)
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -29,9 +32,7 @@ struct MovieListContent: View {
         }
         .onChange(of: state.category) { position.scrollTo(edge: .top) }
         .refreshable { await onRefresh() }
-        .categoryBar {
-            CategoryPicker(selection: state.category) { send(MovieListIntentSelectCategory(category: $0)) }
-        }
+        .softTopScrollEdge()
     }
 
     // MARK: - Content

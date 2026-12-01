@@ -1,32 +1,44 @@
 # Movies
 
-A native mobile app for browsing the latest movies, filtering them by category (Now Playing, Upcoming, Top Rated) and saving favorites. It is backed by a small Spring Boot service and works offline.
+A native mobile app for browsing the latest movies by category (Now Playing, Upcoming, Top Rated), opening details with a trailer, and saving favorites. It's backed by a small Spring Boot service and keeps working offline or when the service is down.
 
 | Part | Stack | Docs |
 |---|---|---|
-| iOS app | SwiftUI (iOS 18+) over a shared Kotlin Multiplatform core (MVI + Clean Architecture) | [Mobile/README.md](Mobile/README.md) |
-| Backend | Kotlin, Spring Boot, PostgreSQL, Docker Compose, OpenAPI | [Backend/README.md](Backend/README.md) |
-| API collection | Postman | [Postman/](Postman/) |
-| Product & design | PRD, implementation plan, designs | [Documentation/](Documentation/) |
+| iOS app | SwiftUI (iOS 18+) on a shared Kotlin Multiplatform core (MVI + Clean Architecture) | [Mobile/README.md](Mobile/README.md) |
+| Backend | Kotlin, Spring Boot 4, PostgreSQL, Docker Compose, OpenAPI | [Backend/README.md](Backend/README.md) |
+| API collection | Postman (happy path + error scenarios) | [Postman/](Postman/) |
+| Architecture | Components, MVI loop, data flow, sync | [Documentation/ARCHITECTURE.md](Documentation/ARCHITECTURE.md) |
+| Product & design | PRD, implementation plan, designs and tokens | [Documentation/](Documentation/) |
 
 Movie data comes from [The Movie Database (TMDB)](https://developer.themoviedb.org/docs).
+
+## Quick start
+
+You need Docker, Xcode 27+, a JDK 17+ and a [TMDB API Read Access Token](https://www.themoviedb.org/settings/api).
+
+1. **Backend**
+
+   ```bash
+   cd Backend
+   cp .env.example .env            # set TMDB_API_KEY
+   docker compose up --build -d    # Swagger UI: http://localhost:8080/swagger-ui.html
+   ```
+
+2. **iOS app**
+
+   ```bash
+   cp Mobile/iosApp/Configuration/Secrets.example.xcconfig Mobile/iosApp/Configuration/Secrets.xcconfig   # set TMDB_ACCESS_TOKEN
+   open Mobile/iosApp/Movies.xcodeproj    # run the "Movies" scheme on an iPhone simulator
+   ```
+
+The app runs without the backend; it falls back to TMDB directly. Secret files (`.env`, `Secrets.xcconfig`) are gitignored. Only their `.example` templates are committed.
 
 ## Repository layout
 
 ```
-Backend/        Spring Boot service (standalone Gradle build, Dockerfile, compose.yaml)
+Backend/        Spring Boot service (standalone Gradle build, Dockerfile, compose.yaml, OpenAPI contract)
 Mobile/         Kotlin Multiplatform build: shared/ core + iosApp/ (androidApp/ later)
 Postman/        API collection and local environment
-Documentation/  PRD, architecture & implementation plan, designs
+Documentation/  PRD, architecture, implementation plan, designs
+Scripts/        Helper scripts (app icon rendering)
 ```
-
-## Quick start
-
-> Filled in as the parts land. Each part's README holds full instructions.
-
-1. **Backend:** `cd Backend && cp .env.example .env`, add your TMDB key, then `docker compose up --build`.
-2. **iOS app:** copy `Mobile/iosApp/Secrets.example.xcconfig` to `Secrets.xcconfig`, add your TMDB token, open `Mobile/iosApp/Movies.xcodeproj` and run.
-
-## Status
-
-Under active development. See the [implementation plan](Documentation/IMPLEMENTATION_PLAN.md) for milestones.

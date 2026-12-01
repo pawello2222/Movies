@@ -1,25 +1,131 @@
 # Movies — Mobile
 
-A SwiftUI iOS app built on a shared Kotlin Multiplatform core (`shared/`) that contains the domain, data layer and MVI stores. An Android app in Jetpack Compose will reuse the same core.
+A native SwiftUI iOS app on a shared Kotlin Multiplatform core. It shows the latest movies by category, opens details with a trailer, and keeps favorites that work offline. An Android app in Jetpack Compose will reuse the same core.
 
-> Work in progress (milestones M2–M5). Planned sections:
+| | |
+|---|---|
+| UI | SwiftUI, iOS 18+, built with Xcode 27 (Liquid Glass on iOS 26+) |
+| Shared core | Kotlin 2.4 Multiplatform: domain, data and MVI stores |
+| Networking | Ktor client (Darwin engine) with kotlinx.serialization |
+| Persistence | SQLDelight |
+| Swift ↔ Kotlin | SKIE (Flows → `AsyncSequence`, sealed types → Swift enums) |
+| Tests | 65 shared tests (JVM + iOS simulator) and 15 Swift Testing tests |
 
 ## Build & run
 
-Prerequisites (Xcode, JDK), `Secrets.xcconfig` setup, opening `iosApp/Movies.xcodeproj`, and running on a simulator.
+### Prerequisites
+
+- **Xcode 27** or newer, with an iOS simulator runtime.
+- **A JDK 17+** on the `PATH`, used by Gradle to build the Kotlin framework. The first build also downloads the Kotlin/Native toolchain (a few minutes).
+- Optional: **Docker** to run the [backend](../Backend/README.md).
+- Optional: a **TMDB API Read Access Token** (v4) from [TMDB settings → API](https://www.themoviedb.org/settings/api) for the direct-TMDB fallback.
+
+### Steps
+
+```bash
+cp Mobile/iosApp/Configuration/Secrets.example.xcconfig Mobile/iosApp/Configuration/Secrets.xcconfig
+# set TMDB_ACCESS_TOKEN (and BACKEND_BASE_URL if not http://localhost:8080)
+open Mobile/iosApp/Movies.xcodeproj
+```
+
+Choose the **Movies** scheme and an iPhone simulator, then press Run. A "Compile Kotlin Framework" build phase runs Gradle (`:shared:embedAndSignAppleFrameworkForXcode`), so there is nothing else to install or open.
+
+`Secrets.xcconfig` is gitignored, and the app builds without it. What you configure decides where data comes from:
+
+| Configured | Data source | Indicator |
+|---|---|---|
+| Backend URL + TMDB token (recommended) | Backend first, falling back to TMDB directly | "Limited" chip while on the fallback |
+| Backend URL only | Backend | Errors with retry when it's down; cached content stays |
+| TMDB token only | TMDB directly; favorites stay on device | "Limited" chip (favorites aren't backed up) |
+| Neither | Cache and favorites only | Setup message on the Movies tab |
+
+From the command line:
+
+```bash
+cd Mobile/iosApp
+xcodebuild -project Movies.xcodeproj -scheme Movies -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build
+```
+
+The simulator reaches a backend on the Mac at `http://localhost:8080`. Plain HTTP is allowed for local hosts only (`NSAllowsLocalNetworking`).
 
 ## Architecture
 
-The MVI stores, Clean Architecture layers, the failover chain between data sources (backend → TMDB → cache), local-first favorites with sync, and the diagram.
+See [Documentation/ARCHITECTURE.md](../Documentation/ARCHITECTURE.md) for diagrams of the components, the MVI loop, the list-loading sequence and favorites sync. In short:
+
+```
+SwiftUI views ──intents──▶ StoreHost ──▶ MVI store (Kotlin) ──▶ repositories ──▶ SQLDelight
+      ▲                                      │                       └──▶ FailoverMovieDataSource
+      └──────────── state (StateFlow → AsyncSequence) ◀───────────────────────┘   ├─ backend (primary)
+                                                                                   └─ TMDB (fallback)
+```
+
+```
+Mobile/
+├── shared/src/commonMain/kotlin/com/tersacore/movies/
+│   ├── domain/        models, DataError, AppHealth, repository interfaces
+│   ├── data/          remote (backend, tmdb, failover), local (SQLDelight), repository, sync
+│   ├── presentation/  StoreCore + MovieList / MovieDetails / Favorites / AppStatus stores
+│   ├── platform/      AppConfig, Clock, ConnectivityMonitor
+│   └── MoviesGraph.kt composition root
+└── iosApp/Movies/
+    ├── App/           MoviesApp, AppEnvironment, RootView (tabs + offline capsule)
+    ├── Features/      MovieList, MovieDetails (with trailer player), Favorites
+    ├── Design/        Theme tokens, glass, shimmer, components (card, heart, states, status)
+    ├── Presentation/  StoreHost bridge, formatting, localization of shared types
+    ├── Platform/      PosterPipeline, NetworkMonitor
+    └── Resources/     Localizable.xcstrings, Assets (icon, colors)
+```
 
 ## Key technical decisions
 
-KMP + SKIE, Ktor, SQLDelight, the custom poster cache with a 1-day expiry, and the zoom transitions. Each one with its reasoning.
+- **KMP for everything below the UI.** Domain, data, caching, sync and the MVI stores are written once in Kotlin, with a test suite that runs on the JVM and on the iOS simulator. Android only needs Compose screens. SwiftUI stays fully native, so the app follows the HIG and doesn't look cross-platform.
+- **MVI with pure reducers.** Each screen has one immutable state, sealed intents and internal mutations, so every transition is a pure function that's easy to test. Stores use composition (`StoreCore`) rather than a generic base class, which gives Swift concrete types such as `SkieSwiftStateFlow<MovieListState>`.
+- **SKIE for interop.** It turns Kotlin Flows into Swift `AsyncSequence`s and sealed hierarchies into exhaustive Swift enums (`onEnum(of:)`). Without it, the Swift side would need hand-written wrappers and callback bridges.
+- **`StoreHost`, a small bridge.** It's an `@Observable` class that mirrors store state, is observed from `.task`, and closes the store in an `isolated deinit`. Views never touch Kotlin coroutines.
+- **The backend is optional (failover + circuit breaker).** `FailoverMovieDataSource` tries the backend and falls back to TMDB on any error. Only infrastructure errors trip the breaker; a 404 doesn't. While the breaker is open, requests go straight to TMDB, and "Check Again" probes the backend. The data source is an interface, so the source can be swapped by configuration.
+- **Offline-first catalog.** Pages are cached per category in SQLDelight. A cached list shows immediately, refreshes if older than an hour, and stays on screen with a flag if the refresh fails. Details render at once from the cached snapshot, and only the trailer and extras need the network.
+- **Local-first favorites with an outbox.** The device is the source of truth, so favorites work with no backend at all. Changes sync to the backend, where 409 on add and 404 on delete count as success, which makes sync idempotent. A pull repairs a backend that lost its data.
+- **A custom poster cache instead of Kingfisher or Nuke.** The 1-day expiry is a hard requirement, and TMDB's year-long cache headers make `URLCache` unsuitable. About 200 lines give memory and disk tiers, downsampling, shared downloads and full test coverage, without a dependency.
+- **Native transitions and chrome.** The zoom transition is iOS 18's `matchedTransitionSource` + `.navigationTransition(.zoom)`. iOS 26+ gets Liquid Glass, with materials on older versions. Dynamic Type, VoiceOver labels and Reduce Motion are respected.
+- **Few dependencies.** Ktor, kotlinx (coroutines, serialization), SQLDelight and SKIE in the shared module, plus Turbine for tests. The Swift side has no third-party dependencies.
 
 ## Testing
 
-Shared unit tests (reducers, stores, mappers, repositories, failover) and iOS tests (Swift Testing + UI smoke test).
+```bash
+cd Mobile
+./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test     # 65 tests, each target
+```
 
-## Limitations & future improvements
+```bash
+cd Mobile/iosApp
+xcodebuild -project Movies.xcodeproj -scheme Movies -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
+```
 
-What isn't implemented and what we would do with more time.
+| Area | What's covered |
+|---|---|
+| Reducers & stores | Paging (dedupe, end of list, next-page failure and retry), cache-then-network, fresh-cache skip, refresh, category switch, favorites, details snapshot and retry, app health |
+| Mappers | TMDB and backend DTOs → domain, missing and null fields, trailer selection, page cap |
+| Clients | Ktor `MockEngine`: request building, status → `DataError`, malformed or non-JSON bodies, transport failures, idempotent favorite writes |
+| Failover | Fallback, circuit open and cool-down, recovery, 404 not tripping, offline fail-fast |
+| Persistence & sync | In-memory SQLDelight on JVM and iOS: cache ordering and pruning, outbox push, pending deletes, rejected adds, pull merge and repair |
+| iOS | Poster cache hits, disk reuse, 1-day expiry, shared downloads, downsampling, HTTP errors, expired-file sweep; formatting; error copy mapping |
+
+## Limitations
+
+- **TMDB token in the app.** The direct fallback needs a TMDB token inside the app binary, where it can be extracted. Use a read-only v4 token.
+- **No accounts.** Favorites are tied to an anonymous per-install ID and don't sync between devices.
+- **English only.** The UI copy is in a string catalog, ready for translation. TMDB content is requested in `en-US`.
+- **iPhone only.** It works in portrait and landscape, but there's no dedicated iPad layout.
+- **No UI automation yet.** The flows were checked by hand on the simulator.
+- **No search, cast or reviews.** These are outside this scope.
+- **Android isn't built yet.** The shared module targets iOS and the JVM; the Android target arrives with the Compose app.
+
+## With more time
+
+- **Android app:** add the Android target and a Material 3 Compose UI on the same stores.
+- **UI tests and snapshots:** a fixture data source behind a launch argument, XCUITest smoke flows and snapshot tests of every state in light and dark.
+- **Move TMDB traffic to the backend:** protect it with App Attest and stop shipping a TMDB token.
+- **Accounts:** server-authoritative favorites with a local cache and conflict handling across devices.
+- **Smarter caching:** background refresh, poster prefetching while scrolling, and cache size limits.
+- **iPad and localization:** iPad layouts with a split view, more languages, and TMDB language following the device.
+- **CI on a macOS runner:** build and test the iOS app on every push.

@@ -1,7 +1,7 @@
 # Movies — Architecture & Implementation Plan
 
 > Companion to [PRD.md](PRD.md). This is the build plan: repo layout, architecture, contracts, and milestones.
-> Status: draft for review · Updated: 2026-12-01
+> Status: M0–M6 delivered for iOS and backend; M7 (Android) pending · Updated: 2026-12-01
 
 ## 1. Guiding decisions
 
@@ -282,7 +282,14 @@ The backend (M1) and shared core (M2) are independent and can be built in parall
 - There is no authentication. The anonymous `userId` sits in the path, so anyone who knows a UUID can read that user's favorites.
 - Only English copy (strings are catalogued and ready for localization). TMDB `language` follows the device locale where TMDB supports it.
 
-## 11. Open items
+## 11. Delivery notes
+
+- **Delivered as planned:** M0–M6. Architecture details now live in [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Store effects dropped:** one-shot store effects (§5.1) were removed. The iOS UI drives haptics from state changes, so nothing consumed them.
+- **`local_only` sync state added:** favorites the backend permanently rejects stay on the device and are never re-sent.
+- **CI:** workflows live in `.github/workflows`. The iOS job builds without secrets, so it covers compile and tests but not live data.
+
+## 12. Open items
 
 - ~~Spring Data JDBC vs JPA~~: decided on **Spring Data JDBC**. ~~Custom poster pipeline vs Kingfisher~~: decided on **custom**. JDK 25 for the backend.
 - Confirm the designs (Documentation/Design/) before M4.

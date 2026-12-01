@@ -1,9 +1,12 @@
 # macOS
 .DS_Store
 
-# Secrets — never commit (examples are committed instead)
+# Secrets — never commit. Only the *.example templates are tracked.
 .env
-Secrets.xcconfig
+.env.*
+!.env.example
+Secrets*.xcconfig
+!Secrets.example.xcconfig
 
 # IDEs
 .idea/

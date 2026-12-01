@@ -2,11 +2,11 @@ import SwiftUI
 
 @main
 struct MoviesApp: App {
-    @State private var environment = AppEnvironment.live()
+    @State private var container = DIContainer.live()
 
     var body: some Scene {
         WindowGroup {
-            RootView(environment: environment)
+            AppRootView(container: container)
         }
     }
 }

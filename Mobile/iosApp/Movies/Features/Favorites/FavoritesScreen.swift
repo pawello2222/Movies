@@ -3,16 +3,16 @@ import SwiftUI
 
 /// The Favorites tab. Reads from the local store only, so it is fully usable offline.
 struct FavoritesScreen: View {
-    let environment: AppEnvironment
+    let container: DIContainer
     let onBrowseMovies: @MainActor () -> Void
 
-    @State private var host: FavoritesHost
+    @State private var viewModel: FavoritesViewModel
     @Namespace private var transition
 
-    init(environment: AppEnvironment, onBrowseMovies: @escaping @MainActor () -> Void) {
-        self.environment = environment
+    init(container: DIContainer, onBrowseMovies: @escaping @MainActor () -> Void) {
+        self.container = container
         self.onBrowseMovies = onBrowseMovies
-        _host = State(initialValue: FavoritesHost(environment.graph.favoritesStore()))
+        _viewModel = State(initialValue: FavoritesViewModel(container.shared.favoritesStore()))
     }
 
     var body: some View {
@@ -20,23 +20,23 @@ struct FavoritesScreen: View {
             content
                 .navigationTitle(Text(.tabFavorites))
                 .navigationDestination(for: MovieRoute.self) { route in
-                    MovieDetailsScreen(environment: environment, movieId: route.movieId)
+                    MovieDetailsScreen(container: container, movieId: route.movieId)
                         .movieZoomTransition(sourceID: route.movieId, in: transition)
                 }
         }
-        .task { await host.observe() }
+        .task { await viewModel.observe() }
     }
 
     @ViewBuilder
     private var content: some View {
-        let state = host.state
+        let state = viewModel.state
         if state.isLoading {
             // Local reads are near-instant; a spinner would only flash.
             Color.clear
         } else if let error = state.error {
-            StateView(systemImage: "exclamationmark.triangle", title: .favoritesErrorTitle, message: error.message)
+            AppStateView(systemImage: "exclamationmark.triangle", title: .favoritesErrorTitle, message: error.message)
         } else if state.isEmpty {
-            StateView(
+            AppStateView(
                 systemImage: "heart",
                 title: .favoritesEmptyTitle,
                 message: .favoritesEmptyMessage,
@@ -44,7 +44,7 @@ struct FavoritesScreen: View {
             )
         } else {
             FavoritesList(favorites: state.favorites, transition: transition) { movieId in
-                host.send(FavoritesIntentRemove(movieId: movieId))
+                viewModel.send(FavoritesIntentRemove(movieId: movieId))
             }
         }
     }

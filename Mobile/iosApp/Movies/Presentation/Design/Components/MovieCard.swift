@@ -14,7 +14,7 @@ struct MovieCard: View {
     }
 
     private var poster: some View {
-        PosterImage(url: item.movie.posterUrl)
+        PosterImageView(url: item.movie.posterUrl)
             .overlay(alignment: .topTrailing) {
                 FavoriteButton(isFavorite: item.isFavorite, style: .glass, action: onToggleFavorite)
             }

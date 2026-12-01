@@ -3,18 +3,20 @@ import SwiftUI
 
 /// The Movies tab: navigation, the Limited-mode chip and pull to refresh around `MovieListContent`.
 struct MovieListScreen: View {
-    let environment: AppEnvironment
-    let status: AppStatusHost
+    let container: DIContainer
+    let status: AppStatusViewModel
     let onOpenFavorites: @MainActor () -> Void
 
-    @State private var host: MovieListHost
+    @State private var viewModel: MovieListViewModel
     @Namespace private var transition
 
-    init(environment: AppEnvironment, status: AppStatusHost, onOpenFavorites: @escaping @MainActor () -> Void) {
-        self.environment = environment
+    init(container: DIContainer, status: AppStatusViewModel, onOpenFavorites: @escaping @MainActor () -> Void) {
+        self.container = container
         self.status = status
         self.onOpenFavorites = onOpenFavorites
-        _host = State(initialValue: MovieListHost(environment.graph.movieListStore(initialCategory: .nowPlaying)))
+        _viewModel = State(
+            initialValue: MovieListViewModel(container.shared.movieListStore(initialCategory: .nowPlaying))
+        )
     }
 
     var body: some View {
@@ -23,20 +25,20 @@ struct MovieListScreen: View {
                 .navigationTitle(Text(.tabMovies))
                 .toolbar { limitedModeItem }
                 .navigationDestination(for: MovieRoute.self) { route in
-                    MovieDetailsScreen(environment: environment, movieId: route.movieId)
+                    MovieDetailsScreen(container: container, movieId: route.movieId)
                         .movieZoomTransition(sourceID: route.movieId, in: transition)
                 }
         }
-        .task { await host.observe() }
+        .task { await viewModel.observe() }
     }
 
     private var content: some View {
         MovieListContent(
-            state: host.state,
+            state: viewModel.state,
             health: status.state.health,
             transition: transition,
-            send: host.send,
-            onRefresh: host.refresh,
+            send: viewModel.send,
+            onRefresh: viewModel.refresh,
             onOpenFavorites: onOpenFavorites
         )
     }

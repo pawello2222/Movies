@@ -1,33 +1,33 @@
 import Foundation
 import Shared
 
-/// The app's composition root: owns the shared `MoviesGraph` and the platform services that feed it.
+/// The app's composition root: owns the shared Kotlin `MoviesContainer` (`shared`) and the iOS services around it.
 @MainActor
-final class AppEnvironment {
-    let graph: MoviesGraph
-    let posterPipeline: PosterPipeline
+final class DIContainer {
+    let shared: MoviesContainer
+    let posterImageLoader: PosterImageLoader
     private let networkMonitor: NetworkMonitor
 
-    init(graph: MoviesGraph, posterPipeline: PosterPipeline, networkMonitor: NetworkMonitor) {
-        self.graph = graph
-        self.posterPipeline = posterPipeline
+    init(shared: MoviesContainer, posterImageLoader: PosterImageLoader, networkMonitor: NetworkMonitor) {
+        self.shared = shared
+        self.posterImageLoader = posterImageLoader
         self.networkMonitor = networkMonitor
-        networkMonitor.start { [graph] isOnline in
-            graph.connectivity.update(isOnline: isOnline)
+        networkMonitor.start { [shared] isOnline in
+            shared.connectivity.update(isOnline: isOnline)
         }
-        graph.start()
-        Task { await posterPipeline.removeExpiredFiles() }
+        shared.start()
+        Task { await posterImageLoader.removeExpiredFiles() }
     }
 
-    static func live(bundle: Bundle = .main) -> AppEnvironment {
+    static func live(bundle: Bundle = .main) -> DIContainer {
         let config = AppConfig(
             backendBaseUrl: bundle.configurationValue(forKey: "MoviesBackendBaseURL"),
             tmdbAccessToken: bundle.configurationValue(forKey: "MoviesTMDBAccessToken"),
             language: "en-US"
         )
-        return AppEnvironment(
-            graph: createMoviesGraph(config: config),
-            posterPipeline: PosterPipeline(directory: PosterPipeline.defaultDirectory()),
+        return DIContainer(
+            shared: createMoviesContainer(config: config),
+            posterImageLoader: PosterImageLoader(),
             networkMonitor: NetworkMonitor()
         )
     }

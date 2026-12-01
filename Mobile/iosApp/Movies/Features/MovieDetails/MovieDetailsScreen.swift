@@ -3,11 +3,11 @@ import SwiftUI
 
 /// Details for one movie: the cached snapshot renders instantly; overview extras and the trailer load after.
 struct MovieDetailsScreen: View {
-    @State private var host: MovieDetailsHost
+    @State private var viewModel: MovieDetailsViewModel
     @State private var isPlayingTrailer = false
 
-    init(environment: AppEnvironment, movieId: Int32) {
-        _host = State(initialValue: MovieDetailsHost(environment.graph.movieDetailsStore(movieId: movieId)))
+    init(container: DIContainer, movieId: Int32) {
+        _viewModel = State(initialValue: MovieDetailsViewModel(container.shared.movieDetailsStore(movieId: movieId)))
     }
 
     var body: some View {
@@ -15,28 +15,28 @@ struct MovieDetailsScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { favoriteItem }
             .sheet(isPresented: $isPlayingTrailer) {
-                if let trailer = host.state.details?.trailer {
+                if let trailer = viewModel.state.details?.trailer {
                     TrailerPlayerView(trailer: trailer)
                 }
             }
-            .task { await host.observe() }
+            .task { await viewModel.observe() }
     }
 
     @ViewBuilder
     private var content: some View {
-        if let movie = host.state.displayedMovie {
+        if let movie = viewModel.state.displayedMovie {
             MovieDetailsContent(
                 movie: movie,
-                status: host.state.status,
+                status: viewModel.state.status,
                 onPlayTrailer: { isPlayingTrailer = true },
-                onRetry: { host.send(MovieDetailsIntentRetry.shared) }
+                onRetry: { viewModel.send(MovieDetailsIntentRetry.shared) }
             )
-        } else if case .failed(let failure) = onEnum(of: host.state.status) {
-            StateView(
+        } else if case .failed(let failure) = onEnum(of: viewModel.state.status) {
+            AppStateView(
                 systemImage: "film",
                 title: .detailsUnavailableTitle,
                 message: failure.error.message,
-                primary: .init(title: .actionTryAgain) { host.send(MovieDetailsIntentRetry.shared) }
+                primary: .init(title: .actionTryAgain) { viewModel.send(MovieDetailsIntentRetry.shared) }
             )
         } else {
             ProgressView()
@@ -47,10 +47,10 @@ struct MovieDetailsScreen: View {
 
     @ToolbarContentBuilder
     private var favoriteItem: some ToolbarContent {
-        if host.state.displayedMovie != nil {
+        if viewModel.state.displayedMovie != nil {
             ToolbarItem(placement: .topBarTrailing) {
-                FavoriteButton(isFavorite: host.state.isFavorite) {
-                    host.send(MovieDetailsIntentToggleFavorite.shared)
+                FavoriteButton(isFavorite: viewModel.state.isFavorite) {
+                    viewModel.send(MovieDetailsIntentToggleFavorite.shared)
                 }
             }
         }

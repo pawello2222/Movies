@@ -1,18 +1,19 @@
 import Observation
 import Shared
 
-/// Bridges a shared Kotlin MVI store into SwiftUI: mirrors its state for observation and forwards intents.
+/// Bridges a shared Kotlin MVI store into SwiftUI: mirrors its state for observation and forwards intents. Each
+/// feature uses it as its ViewModel through a typealias (e.g. `MovieListViewModel`).
 ///
-/// Creating a host is cheap: the store does no work until `observe()` starts it, so a host that SwiftUI creates
+/// Creating a viewModel is cheap: the store does no work until `observe()` starts it, so a viewModel that SwiftUI creates
 /// and discards during a re-render never touches the network or the database. Views call `observe()` from `.task`,
-/// so collection follows the view's lifetime; the store is closed when the host is released.
+/// so collection follows the view's lifetime; the store is closed when the viewModel is released.
 @MainActor
 @Observable
-final class StoreHost<Store: AnyObject, State: AnyObject, Intent: AnyObject> {
+final class ObservableStore<Store: AnyObject, State: AnyObject, Intent: AnyObject> {
     private(set) var state: State
 
     @ObservationIgnored let store: Store
-    @ObservationIgnored private let stateFlow: SkieSwiftStateFlow<State>
+    @ObservationIgnored let stateFlow: SkieSwiftStateFlow<State>
     @ObservationIgnored private let startStore: () -> Void
     @ObservationIgnored private let dispatchIntent: (Intent) -> Void
     @ObservationIgnored private let closeStore: () -> Void
@@ -46,67 +47,5 @@ final class StoreHost<Store: AnyObject, State: AnyObject, Intent: AnyObject> {
 
     isolated deinit {
         closeStore()
-    }
-}
-
-typealias MovieListHost = StoreHost<MovieListStore, MovieListState, MovieListIntent>
-typealias MovieDetailsHost = StoreHost<MovieDetailsStore, MovieDetailsState, MovieDetailsIntent>
-typealias FavoritesHost = StoreHost<FavoritesStore, FavoritesState, FavoritesIntent>
-typealias AppStatusHost = StoreHost<AppStatusStore, AppStatusState, AppStatusIntent>
-
-extension StoreHost where Store == MovieListStore, State == MovieListState, Intent == MovieListIntent {
-    convenience init(_ store: MovieListStore) {
-        self.init(
-            store: store,
-            state: store.state,
-            start: { store.start() },
-            dispatch: { store.dispatch(intent: $0) },
-            close: { store.close() }
-        )
-    }
-
-    /// Reloads page 1 and returns once it finished, so pull-to-refresh shows its spinner for the real duration.
-    /// The store marks the reload before `dispatch` returns, so the first state read here already reflects it.
-    func refresh() async {
-        send(MovieListIntentRefresh.shared)
-        for await state in stateFlow where !state.isReloading {
-            return
-        }
-    }
-}
-
-extension StoreHost where Store == MovieDetailsStore, State == MovieDetailsState, Intent == MovieDetailsIntent {
-    convenience init(_ store: MovieDetailsStore) {
-        self.init(
-            store: store,
-            state: store.state,
-            start: { store.start() },
-            dispatch: { store.dispatch(intent: $0) },
-            close: { store.close() }
-        )
-    }
-}
-
-extension StoreHost where Store == FavoritesStore, State == FavoritesState, Intent == FavoritesIntent {
-    convenience init(_ store: FavoritesStore) {
-        self.init(
-            store: store,
-            state: store.state,
-            start: { store.start() },
-            dispatch: { store.dispatch(intent: $0) },
-            close: { store.close() }
-        )
-    }
-}
-
-extension StoreHost where Store == AppStatusStore, State == AppStatusState, Intent == AppStatusIntent {
-    convenience init(_ store: AppStatusStore) {
-        self.init(
-            store: store,
-            state: store.state,
-            start: { store.start() },
-            dispatch: { store.dispatch(intent: $0) },
-            close: { store.close() }
-        )
     }
 }

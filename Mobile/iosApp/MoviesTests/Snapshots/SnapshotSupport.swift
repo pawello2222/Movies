@@ -16,6 +16,7 @@ nonisolated enum SnapshotVariant: String, CaseIterable, CustomTestStringConverti
 
     static let colorSchemes: [SnapshotVariant] = [.light, .dark]
 
+    @MainActor
     private static func traits(
         style: UIUserInterfaceStyle,
         size: UIContentSizeCategory = .large
@@ -26,6 +27,7 @@ nonisolated enum SnapshotVariant: String, CaseIterable, CustomTestStringConverti
         }
     }
 
+    @MainActor
     var traits: UITraitCollection {
         switch self {
         case .light: Self.traits(style: .light)
@@ -52,7 +54,7 @@ func assertScreenSnapshot(
     let host = UIHostingController(
         rootView:
             view
-            .environment(\.posterOverride, PosterOverride(image: SnapshotPosters.image(for:)))
+            .environment(\.posterImageOverride, PosterImageOverride(image: SnapshotPosters.image(for:)))
     )
     let failure = verifySnapshot(
         of: host,

@@ -1,21 +1,21 @@
 import Shared
 import SwiftUI
 
-struct RootView: View {
-    let environment: AppEnvironment
+struct AppRootView: View {
+    let container: DIContainer
 
     @State private var selection: AppTab = .movies
-    @State private var status: AppStatusHost
+    @State private var status: AppStatusViewModel
 
-    init(environment: AppEnvironment) {
-        self.environment = environment
-        _status = State(initialValue: AppStatusHost(environment.graph.appStatusStore()))
+    init(container: DIContainer) {
+        self.container = container
+        _status = State(initialValue: AppStatusViewModel(container.shared.appStatusStore()))
     }
 
     var body: some View {
         TabView(selection: $selection) {
             Tab(value: AppTab.movies) {
-                MovieListScreen(environment: environment, status: status) { selection = .favorites }
+                MovieListScreen(container: container, status: status) { selection = .favorites }
                     .offlineIndicator(health: status.state.health)
             } label: {
                 Label {
@@ -25,7 +25,7 @@ struct RootView: View {
                 }
             }
             Tab(value: AppTab.favorites) {
-                FavoritesScreen(environment: environment) { selection = .movies }
+                FavoritesScreen(container: container) { selection = .movies }
                     .offlineIndicator(health: status.state.health)
             } label: {
                 Label {
@@ -35,7 +35,7 @@ struct RootView: View {
                 }
             }
         }
-        .environment(\.posterPipeline, environment.posterPipeline)
+        .environment(\.posterImageLoader, container.posterImageLoader)
         .task { await status.observe() }
     }
 }

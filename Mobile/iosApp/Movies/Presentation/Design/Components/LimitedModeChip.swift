@@ -30,7 +30,7 @@ struct LimitedModeChip: View {
             Image(systemName: "bolt.horizontal.circle")
         }
         .font(.footnote.weight(.semibold))
-        .labelStyle(CompactLabelStyle())
+        .labelStyle(AppCompactLabelStyle())
         if #available(iOS 26.0, *) {
             // The navigation bar supplies the glass container.
             label

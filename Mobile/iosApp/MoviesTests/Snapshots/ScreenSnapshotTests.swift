@@ -196,7 +196,7 @@ private struct FavoritesScreenFixture: View {
         NavigationStack {
             Group {
                 if state.isEmpty {
-                    StateView(
+                    AppStateView(
                         systemImage: "heart",
                         title: .favoritesEmptyTitle,
                         message: .favoritesEmptyMessage,

@@ -14,7 +14,7 @@ struct FavoriteRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s))
             : AnyLayout(HStackLayout(spacing: Theme.Spacing.m))
         layout {
-            PosterImage(url: movie.posterUrl, cornerRadius: Theme.Radius.thumbnail)
+            PosterImageView(url: movie.posterUrl, cornerRadius: Theme.Radius.thumbnail)
                 .frame(width: Theme.Size.thumbnailWidth)
             texts
             FavoriteButton(isFavorite: true, action: onRemove)

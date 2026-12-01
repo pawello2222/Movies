@@ -37,7 +37,7 @@ struct MovieDetailsContent: View {
     // MARK: - Header
 
     private var poster: some View {
-        PosterImage(url: movie.posterUrl, cornerRadius: Theme.Radius.heroPoster)
+        PosterImageView(url: movie.posterUrl, cornerRadius: Theme.Radius.heroPoster)
             .frame(width: Theme.Size.heroPosterWidth)
             .shadow(color: Theme.Shadow.heroColor, radius: Theme.Shadow.heroRadius, y: Theme.Shadow.heroOffsetY)
     }
@@ -84,7 +84,7 @@ struct MovieDetailsContent: View {
             if !movie.overview.isEmpty {
                 OverviewSection(text: movie.overview, isLoading: false)
             }
-            InlineErrorCard(
+            AppInlineErrorCard(
                 title: .detailsErrorTitle,
                 message: .detailsErrorMessage,
                 actionTitle: .actionTryAgain,
@@ -140,7 +140,7 @@ private struct RatingLine: View {
         } icon: {
             Image(systemName: "star.fill").foregroundStyle(Theme.Palette.accent)
         }
-        .labelStyle(CompactLabelStyle())
+        .labelStyle(AppCompactLabelStyle())
     }
 
     private var count: some View {

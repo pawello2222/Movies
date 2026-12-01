@@ -37,7 +37,7 @@ struct TrailerPlayerView: View {
             case .loading:
                 ProgressView().tint(.white).accessibilityLabel(Text(.trailerLoading))
             case .failed:
-                StateView(
+                AppStateView(
                     systemImage: "play.slash",
                     title: .trailerErrorTitle,
                     message: .trailerErrorMessage,

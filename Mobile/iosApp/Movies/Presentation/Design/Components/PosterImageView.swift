@@ -1,15 +1,15 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// Injected at the root (`RootView`); without one, posters show their placeholder.
-    @Entry var posterPipeline: PosterPipeline?
+    /// Injected at the root (`AppRootView`); without one, posters show their placeholder.
+    @Entry var posterImageLoader: PosterImageLoader?
 
-    /// Local art for previews and snapshot tests (e.g. `preview://poster/1`); bypasses the pipeline.
-    @Entry var posterOverride: PosterOverride?
+    /// Local art for previews and snapshot tests (e.g. `preview://poster/1`); bypasses the loader.
+    @Entry var posterImageOverride: PosterImageOverride?
 }
 
 /// Supplies poster art synchronously, so previews and snapshots render deterministically.
-final class PosterOverride: Sendable {
+final class PosterImageOverride: Sendable {
     let image: @MainActor @Sendable (String) -> UIImage?
 
     init(image: @escaping @MainActor @Sendable (String) -> UIImage?) {
@@ -17,13 +17,13 @@ final class PosterOverride: Sendable {
     }
 }
 
-/// A 2:3 poster loaded through the `PosterPipeline`, decoded for the width it's actually shown at.
-struct PosterImage: View {
+/// A 2:3 poster loaded through the `PosterImageLoader`, decoded for the width it's actually shown at.
+struct PosterImageView: View {
     let url: String?
     var cornerRadius: CGFloat = Theme.Radius.poster
 
-    @Environment(\.posterPipeline) private var pipeline
-    @Environment(\.posterOverride) private var posterOverride
+    @Environment(\.posterImageLoader) private var loader
+    @Environment(\.posterImageOverride) private var posterImageOverride
     @Environment(\.displayScale) private var displayScale
     @State private var width: CGFloat = 0
     @State private var image: UIImage?
@@ -52,7 +52,7 @@ struct PosterImage: View {
 
     @ViewBuilder
     private var content: some View {
-        if let url, let override = posterOverride?.image(url) {
+        if let url, let override = posterImageOverride?.image(url) {
             Image(uiImage: override)
                 .resizable()
                 .scaledToFill()
@@ -75,10 +75,10 @@ struct PosterImage: View {
             image = nil
             didFail = false
         }
-        guard let pipeline, let url = key.url.flatMap(URL.init(string:)) else { return }
+        guard let loader, let url = key.url.flatMap(URL.init(string:)) else { return }
         let maxPixelSize = Int(key.width / Theme.Size.posterAspectRatio * displayScale)
         do {
-            let loaded = try await pipeline.image(for: url, maxPixelSize: maxPixelSize)
+            let loaded = try await loader.image(for: url, maxPixelSize: maxPixelSize)
             guard !Task.isCancelled else { return }
             loadedKey = key
             withAnimation(image == nil ? Theme.Motion.appear : nil) { image = loaded }

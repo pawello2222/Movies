@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A full-screen empty / error / offline state built on `ContentUnavailableView`.
-struct StateView: View {
+struct AppStateView: View {
     struct Action {
         let title: LocalizedStringResource
         let perform: () -> Void

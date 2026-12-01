@@ -6,7 +6,7 @@ struct PosterBackdrop: View {
 
     var body: some View {
         GeometryReader { proxy in
-            PosterImage(url: url, cornerRadius: 0)
+            PosterImageView(url: url, cornerRadius: 0)
                 .frame(width: proxy.size.width)
                 .blur(radius: Theme.Backdrop.blurRadius)
                 .opacity(Theme.Backdrop.opacity)

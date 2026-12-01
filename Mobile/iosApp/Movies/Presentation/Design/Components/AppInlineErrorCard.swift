@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A compact message with a retry, shown inline with content (next page, details, stale list).
-struct InlineErrorCard: View {
+struct AppInlineErrorCard: View {
     let title: LocalizedStringResource
     let message: LocalizedStringResource
     let actionTitle: LocalizedStringResource

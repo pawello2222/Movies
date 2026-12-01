@@ -31,7 +31,7 @@ struct MovieMetaText: View {
                     } icon: {
                         Image(systemName: "star.fill").foregroundStyle(Theme.Palette.accent)
                     }
-                    .labelStyle(CompactLabelStyle())
+                    .labelStyle(AppCompactLabelStyle())
                 }
             }
         }

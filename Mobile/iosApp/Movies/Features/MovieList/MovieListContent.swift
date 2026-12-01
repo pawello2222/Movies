@@ -55,7 +55,7 @@ struct MovieListContent: View {
     private var loadedContent: some View {
         VStack(spacing: Theme.Spacing.gridRowGap) {
             if state.isShowingCachedContent, health != .offline {
-                InlineErrorCard(
+                AppInlineErrorCard(
                     title: .cachedNoticeTitle,
                     message: .cachedNoticeMessage,
                     actionTitle: .actionRetry,
@@ -125,7 +125,7 @@ struct MovieListContent: View {
                 .padding(.vertical, Theme.Spacing.l)
                 .accessibilityLabel(Text(.pagingLoading))
         case .nextPageFailed(let failure):
-            InlineErrorCard(
+            AppInlineErrorCard(
                 title: .pagingErrorTitle,
                 message: failure.error.shortMessage,
                 actionTitle: .actionRetry
@@ -147,7 +147,7 @@ struct MovieListContent: View {
     @ViewBuilder
     private func errorState(_ error: DataError) -> some View {
         if health == .offline {
-            StateView(
+            AppStateView(
                 systemImage: "wifi.slash",
                 title: .offlineEmptyTitle,
                 message: .offlineEmptyMessage,
@@ -155,7 +155,7 @@ struct MovieListContent: View {
                 secondary: .init(title: .actionOpenFavorites, perform: onOpenFavorites)
             )
         } else {
-            StateView(
+            AppStateView(
                 systemImage: "exclamationmark.triangle",
                 title: .moviesErrorTitle,
                 message: error.message,
@@ -166,7 +166,7 @@ struct MovieListContent: View {
 
     private var emptyState: some View {
         let isNowPlaying = state.category == .nowPlaying
-        return StateView(
+        return AppStateView(
             systemImage: "film.stack",
             title: state.category.emptyTitle,
             message: .moviesEmptyMessage,

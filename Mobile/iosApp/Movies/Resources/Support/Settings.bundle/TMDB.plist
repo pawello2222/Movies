@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>FooterText</key>
+			<string>This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+Movie data and images are provided by The Movie Database (TMDB), https://www.themoviedb.org, and belong to their respective owners.
+
+Terms of use: https://www.themoviedb.org/api-terms-of-use</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+	</array>
+</dict>
+</plist>

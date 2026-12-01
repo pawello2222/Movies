@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zoom transition storyboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.sb{width:1240px;height:844px;box-sizing:border-box;padding:52px 56px;background:#F4F4F6;color:#1C1C1E;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;display:flex;flex-direction:column;gap:32px;-webkit-font-smoothing:antialiased}
+.hd{display:flex;flex-direction:column;gap:6px}
+.eb{font-size:12px;line-height:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8A4600}
+.h{margin:0;font-size:32px;line-height:38px;font-weight:700;letter-spacing:.2px}
+.sub{margin:0;font-size:15px;line-height:21px;color:#55555A;max-width:720px}
+.row{display:flex;gap:56px;align-items:flex-start}
+.frames{display:flex;gap:32px}
+.fcol{display:flex;flex-direction:column;gap:14px;width:230px}
+.ph{position:relative;width:230px;height:498px;border-radius:34px;overflow:hidden;background:#000000;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 18px 40px rgba(0,0,0,.14)}
+.cap{display:flex;flex-direction:column;gap:3px}
+.ct{font-size:15px;line-height:20px;font-weight:600}
+.cd{font-size:13px;line-height:18px;color:#55555A}
+.mlt{position:absolute;left:9px;top:35px;width:80px;height:12px;border-radius:4px;background:#FFFFFF;opacity:.92}
+.mseg{position:absolute;left:9px;right:9px;top:63px;height:19px;border-radius:6px;background:#1C1C1E}
+.mseg i{position:absolute;left:1px;top:1px;width:70px;height:17px;border-radius:5px;background:#5A5A5E}
+.mg{position:absolute;left:9px;right:9px;top:92px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:7px;row-gap:24px}
+.mp{aspect-ratio:2/3;border-radius:7px}
+.ml{position:absolute;left:0;bottom:-14px;width:70%;height:6px;border-radius:3px;background:#3A3A3C}
+.mc{position:relative}
+.a1{background:radial-gradient(circle at 50% 50%,#FFD9A0 0 13%,rgba(255,217,160,0) 13.5%),linear-gradient(180deg,#0E2A44 0%,#1F5877 52%,#D99A5B 52.2%,#7A3E2A 100%)}
+.a4{background:linear-gradient(180deg,#0C3527,#2A7454)}
+.a5{background:linear-gradient(180deg,#0F0807,#4A140B 65%,#9C2E12)}
+.a6{background:linear-gradient(180deg,#F2D3C2,#C49BC2)}
+.ring{box-shadow:0 0 0 2px #FFB340}
+.tap{position:absolute;left:50%;top:44%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:17px;background:rgba(255,255,255,.35);box-shadow:0 0 0 6px rgba(255,255,255,.14)}
+.dim{opacity:.28}
+.ghost{position:absolute;left:9px;top:92px;width:102px;aspect-ratio:2/3;border-radius:7px;border:1.5px dashed rgba(255,179,64,.8);box-sizing:border-box}
+.fly{position:absolute;left:40px;top:66px;width:118px;aspect-ratio:2/3;border-radius:8px;box-shadow:0 14px 30px rgba(0,0,0,.6)}
+.arrow{position:absolute;left:60px;top:150px;width:60px;height:60px;fill:none;stroke:#FFB340;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.bd{position:absolute;left:-40px;right:-40px;top:-30px;height:330px;filter:blur(30px);opacity:.6}
+.fd{position:absolute;left:0;right:0;top:160px;height:150px;background:linear-gradient(to bottom,rgba(0,0,0,0),#000000)}
+.hero{position:absolute;left:51px;top:61px;width:128px;aspect-ratio:2/3;border-radius:9px;box-shadow:0 14px 30px rgba(0,0,0,.55)}
+.bar{position:absolute;height:8px;border-radius:4px;background:#3A3A3C}
+.bt{left:55px;right:55px;top:268px;height:12px;background:#E5E5EA}
+.bm{left:75px;right:75px;top:288px;height:7px}
+.bb{left:9px;right:9px;top:310px;height:29px;border-radius:15px;background:#FFB340}
+.b1{left:9px;right:9px;top:358px}
+.b2{left:9px;right:20px;top:372px}
+.b3{left:9px;right:60px;top:386px}
+.gbtn{position:absolute;top:32px;width:26px;height:26px;border-radius:13px;background:rgba(255,255,255,.16)}
+.gl{left:9px}.gr{right:9px}
+.rise{position:absolute;left:150px;top:300px;width:44px;height:44px;fill:none;stroke:#FFFFFF;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.0}
+.spec{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px;padding-top:4px}
+.sh{margin:0;font-size:17px;line-height:22px;font-weight:600}
+.dl{margin:0;display:flex;flex-direction:column;gap:14px}
+.di{display:flex;flex-direction:column;gap:3px;padding-bottom:14px;border-bottom:1px solid rgba(0,0,0,.08)}
+.dt{font-size:12px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6C6C70}
+.dd{margin:0;font-size:14px;line-height:20px;color:#1C1C1E}
+code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:rgba(0,0,0,.05);padding:1px 4px;border-radius:4px}
+</style>
+</helmet>
+<div class="sb">
+  <div class="hd">
+    <span class="eb">Motion</span>
+    <h2 class="h">List → Details zoom</h2>
+    <p class="sub">The tapped poster grows into the details hero while the grid recedes. The same poster image is on screen the whole time, so the move reads as one continuous object.</p>
+  </div>
+  <div class="row">
+    <div class="frames">
+      <div class="fcol">
+        <div class="ph" role="img" aria-label="Frame 1: grid with the tapped card highlighted">
+          <div class="mlt"></div>
+          <div class="mseg"><i></i></div>
+          <div class="mg">
+            <div class="mc"><div class="mp a1 ring"></div><div class="ml"></div><div class="tap"></div></div>
+            <div class="mc"><div class="mp a4"></div><div class="ml"></div></div>
+            <div class="mc"><div class="mp a5"></div><div class="ml"></div></div>
+            <div class="mc"><div class="mp a6"></div><div class="ml"></div></div>
+          </div>
+        </div>
+        <div class="cap">
+          <span class="ct">1 · Tap</span>
+          <span class="cd">The card’s poster is the transition source. A light press highlight confirms the tap.</span>
+        </div>
+      </div>
+      <div class="fcol">
+        <div class="ph" role="img" aria-label="Frame 2: poster mid-flight, grid dimmed">
+          <div class="dim">
+            <div class="mlt"></div>
+            <div class="mseg"><i></i></div>
+            <div class="mg">
+              <div class="mc"><div class="mp" style="background: #111"></div><div class="ml"></div></div>
+              <div class="mc"><div class="mp a4"></div><div class="ml"></div></div>
+              <div class="mc"><div class="mp a5"></div><div class="ml"></div></div>
+              <div class="mc"><div class="mp a6"></div><div class="ml"></div></div>
+            </div>
+          </div>
+          <div class="ghost"></div>
+          <div class="fly a1"></div>
+        </div>
+        <div class="cap">
+          <span class="ct">2 · Zoom</span>
+          <span class="cd">Poster scales and moves to the hero frame on the system zoom spring (about 0.45 s). The grid fades behind it.</span>
+        </div>
+      </div>
+      <div class="fcol">
+        <div class="ph" role="img" aria-label="Frame 3: details screen settled">
+          <div class="bd a1"></div>
+          <div class="fd"></div>
+          <div class="gbtn gl"></div>
+          <div class="gbtn gr"></div>
+          <div class="hero a1"></div>
+          <div class="bar bt"></div>
+          <div class="bar bm"></div>
+          <div class="bar bb"></div>
+          <div class="bar b1"></div>
+          <div class="bar b2"></div>
+          <div class="bar b3"></div>
+        </div>
+        <div class="cap">
+          <span class="ct">3 · Settle</span>
+          <span class="cd">Title, rating and Play Trailer fade in and rise 12 pt once the poster lands (0.25 s ease-out).</span>
+        </div>
+      </div>
+    </div>
+    <aside class="spec">
+      <h3 class="sh">Implementation</h3>
+      <dl class="dl">
+        <div class="di">
+          <dt class="dt">Source</dt>
+          <dd class="dd">Card poster: <code>matchedTransitionSource(id:in:)</code> keyed by movie id.</dd>
+        </div>
+        <div class="di">
+          <dt class="dt">Destination</dt>
+          <dd class="dd">Details view: <code>.navigationTransition(.zoom(sourceID:in:))</code>. iOS 18 and later.</dd>
+        </div>
+        <div class="di">
+          <dt class="dt">Dismiss</dt>
+          <dd class="dd">Back button, edge swipe or pull down. The gesture is interactive and the poster returns into its card.</dd>
+        </div>
+        <div class="di">
+          <dt class="dt">Image</dt>
+          <dd class="dd">Grid and hero read the same cached poster, so the hero never flashes a placeholder mid-transition.</dd>
+        </div>
+        <div class="di">
+          <dt class="dt">Reduce Motion</dt>
+          <dd class="dd">System replaces the zoom with a crossfade. Content rise is skipped.</dd>
+        </div>
+      </dl>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

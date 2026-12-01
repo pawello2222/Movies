@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movies empty category</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.scr{position:relative;width:390px;height:844px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--label);-webkit-font-smoothing:antialiased}
+.light{--bg:#FFFFFF;--surface:#F2F2F7;--label:#000000;--label2:#6C6C70;--accent:#A85500;--accentFill:rgba(168,85,0,.12);--glass:rgba(250,250,252,.80);--glassHi:rgba(0,0,0,.06);--glassBorder:rgba(0,0,0,.08);--segThumb:#FFFFFF;--shadow:0 10px 30px rgba(0,0,0,.12)}
+.dark{--bg:#000000;--surface:#1C1C1E;--label:#FFFFFF;--label2:#A1A1A6;--accent:#FFB340;--accentFill:rgba(255,179,64,.16);--glass:rgba(38,38,42,.72);--glassHi:rgba(255,255,255,.12);--glassBorder:rgba(255,255,255,.10);--segThumb:#5A5A5E;--shadow:0 10px 30px rgba(0,0,0,.5)}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nav{padding:59px 16px 0}
+.lt{margin:0;font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px}
+.seg{margin:8px 16px 0;height:32px;padding:2px;box-sizing:border-box;border-radius:9px;background:var(--surface);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.sb{border-radius:7px;font-size:13px;font-weight:500;line-height:28px;color:var(--label)}
+.sb.on{background:var(--segThumb);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+.cu{position:absolute;left:0;right:0;top:164px;bottom:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0 40px;text-align:center}
+.ci{width:52px;height:52px;fill:none;stroke:var(--label2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;margin-bottom:8px}
+.ch{margin:0;font-size:22px;line-height:28px;font-weight:700;text-wrap:balance}
+.cb{margin:0;font-size:15px;line-height:20px;color:var(--label2);max-width:290px;text-wrap:pretty}
+.btn{margin-top:16px;height:44px;padding:0 20px;border-radius:22px;background:var(--accentFill);color:var(--accent);font-size:17px;font-weight:600;display:flex;align-items:center}
+.tabbar{position:absolute;left:50%;transform:translateX(-50%);bottom:25px;display:flex;gap:2px;padding:4px;border-radius:32px;background:var(--glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:0 0 0 .5px var(--glassBorder),var(--shadow)}
+.tab{width:100px;height:54px;border-radius:27px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;line-height:12px;font-weight:600;color:var(--label)}
+.tab:hover{color:var(--label)}
+.tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tab.on,.tab.on:hover{background:var(--glassHi);color:var(--accent)}
+.home{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--label)}
+</style>
+</helmet>
+<div class="scr {{theme}}">
+  <header class="nav">
+    <h1 class="lt">Movies</h1>
+  </header>
+  <div class="seg" role="tablist" aria-label="Category">
+    <button class="sb" role="tab" aria-selected="false">Now Playing</button>
+    <button class="sb on" role="tab" aria-selected="true">Upcoming</button>
+    <button class="sb" role="tab" aria-selected="false">Top Rated</button>
+  </div>
+  <section class="cu">
+    <svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4M8.5 14h2M13.5 14h2M8.5 17h2"></path></svg>
+    <h2 class="ch">No upcoming movies</h2>
+    <p class="cb">New releases show up here as soon as they’re announced. Try another category in the meantime.</p>
+    <a class="btn" href="Main.dc.html">Show Now Playing</a>
+  </section>
+  <nav class="tabbar" aria-label="Tabs">
+    <a class="tab on" href="Main.dc.html" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect><path d="M7.5 4v16M16.5 4v16M3.5 8.5h4M3.5 12h4M3.5 15.5h4M16.5 8.5h4M16.5 12h4M16.5 15.5h4"></path></svg>
+      <span>Movies</span>
+    </a>
+    <a class="tab" href="Favorites.dc.html">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.6-9.2C.9 8 2.9 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.5 4.2 6.8-2.1 4.6-9.6 9.2-9.6 9.2z"></path></svg>
+      <span>Favorites</span>
+    </a>
+  </nav>
+  <div class="home" aria-hidden="true"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appearance":{"editor":"enum","options":["Light","Dark"],"default":"Light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: (this.props.appearance ?? 'Light') === 'Dark' ? 'dark' : 'light' };
+  }
+}
+</script>
+</body>
+</html>

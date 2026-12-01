@@ -1,0 +1,38 @@
+# macOS
+.DS_Store
+
+# Secrets — never commit (examples are committed instead)
+.env
+Secrets.xcconfig
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+local.properties
+!gradle/wrapper/gradle-wrapper.jar
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcuserstate
+*.xcscmblueprint
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Kotlin/Native & CocoaPods artefacts (not used, but never commit them)
+Pods/
+*.xcframework
+
+# Local agent config
+.claude/settings.local.json
+CLAUDE.local.md

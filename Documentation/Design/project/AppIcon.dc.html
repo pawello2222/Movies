@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>App icon concept</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.wrap{width:760px;height:380px;box-sizing:border-box;padding:40px 48px;background:#F4F4F6;color:#1C1C1E;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;display:flex;flex-direction:column;gap:28px;-webkit-font-smoothing:antialiased}
+.hd{display:flex;flex-direction:column;gap:4px}
+.h{margin:0;font-size:22px;line-height:28px;font-weight:700}
+.sub{margin:0;font-size:14px;line-height:20px;color:#55555A;max-width:620px}
+.row{display:flex;gap:56px}
+.item{display:flex;flex-direction:column;align-items:center;gap:12px}
+.icon{position:relative;width:168px;height:168px;border-radius:38px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 12px 28px rgba(0,0,0,.18)}
+.lab{font-size:13px;line-height:18px;font-weight:600;color:#3A3A3C}
+.p{position:absolute;left:50%;top:50%;width:62px;height:93px;margin:-50px 0 0 -31px;border-radius:9px}
+.p1{transform:translateX(-30px) rotate(-14deg)}
+.p2{transform:translateX(30px) rotate(14deg)}
+.p3{transform:translateY(-4px)}
+.st{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-21px 0 0 -15px}
+.def{background:linear-gradient(160deg,#2B1607,#100803)}
+.def .p1{background:#6B3A12}
+.def .p2{background:#8E4E17}
+.def .p3{background:linear-gradient(170deg,#FFC861,#F08A12);box-shadow:0 8px 18px rgba(0,0,0,.45)}
+.def .st{fill:#2B1607}
+.drk{background:#000000}
+.drk .p1{background:#3A2412}
+.drk .p2{background:#4D2E14}
+.drk .p3{background:linear-gradient(170deg,#FFC861,#F08A12);box-shadow:0 8px 18px rgba(0,0,0,.6)}
+.drk .st{fill:#000000}
+.tin{background:linear-gradient(160deg,#2C2C2E,#121214)}
+.tin .p1{background:rgba(255,255,255,.22)}
+.tin .p2{background:rgba(255,255,255,.34)}
+.tin .p3{background:#E8E8ED}
+.tin .st{fill:#1C1C1E}
+</style>
+</helmet>
+<div class="wrap">
+  <div class="hd">
+    <h2 class="h">Poster stack</h2>
+    <p class="sub">Three fanned posters with a rated star on the front one. The amber front poster matches the app’s accent and the rating stars inside the app.</p>
+  </div>
+  <div class="row">
+    <div class="item">
+      <div class="icon def" role="img" aria-label="Default app icon">
+        <span class="p p1"></span><span class="p p2"></span><span class="p p3"></span>
+        <svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z"></path></svg>
+      </div>
+      <span class="lab">Default</span>
+    </div>
+    <div class="item">
+      <div class="icon drk" role="img" aria-label="Dark app icon">
+        <span class="p p1"></span><span class="p p2"></span><span class="p p3"></span>
+        <svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z"></path></svg>
+      </div>
+      <span class="lab">Dark</span>
+    </div>
+    <div class="item">
+      <div class="icon tin" role="img" aria-label="Tinted app icon">
+        <span class="p p1"></span><span class="p p2"></span><span class="p p3"></span>
+        <svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z"></path></svg>
+      </div>
+      <span class="lab">Tinted</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":380}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

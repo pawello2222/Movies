@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Favorites</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.scr{position:relative;width:390px;height:844px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--label);-webkit-font-smoothing:antialiased}
+.light{--bg:#FFFFFF;--surface:#F2F2F7;--label:#000000;--label2:#6C6C70;--sep:rgba(60,60,67,.18);--accent:#A85500;--accentFill:rgba(168,85,0,.12);--fav:#E5254B;--glass:rgba(250,250,252,.80);--glassHi:rgba(0,0,0,.06);--glassBorder:rgba(0,0,0,.08);--shadow:0 10px 30px rgba(0,0,0,.12)}
+.dark{--bg:#000000;--surface:#1C1C1E;--label:#FFFFFF;--label2:#A1A1A6;--sep:rgba(255,255,255,.14);--accent:#FFB340;--accentFill:rgba(255,179,64,.16);--fav:#FF375F;--glass:rgba(38,38,42,.72);--glassHi:rgba(255,255,255,.12);--glassBorder:rgba(255,255,255,.10);--shadow:0 10px 30px rgba(0,0,0,.5)}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.a1{background:radial-gradient(circle at 50% 50%,#FFD9A0 0 13%,rgba(255,217,160,0) 13.5%),linear-gradient(180deg,#0E2A44 0%,#1F5877 52%,#D99A5B 52.2%,#7A3E2A 100%)}
+.a3{background:linear-gradient(160deg,rgba(62,85,104,0) 0 58%,#3E5568 58.3%),linear-gradient(200deg,rgba(127,152,172,0) 0 52%,#7F98AC 52.3%),linear-gradient(180deg,#E9EFF4,#C9D6E0)}
+.a9{background:linear-gradient(180deg,#0B4F5C 0 46%,#13878D 46% 62%,#F1E2C4 62%)}
+.a6{background:radial-gradient(circle at 70% 30%,#FFF4E6 0 10%,rgba(255,244,230,0) 10.5%),linear-gradient(180deg,#F2D3C2,#C49BC2)}
+.a11{background:linear-gradient(155deg,rgba(122,59,29,0) 0 55%,#7A3B1D 55.3%),linear-gradient(205deg,rgba(181,98,46,0) 0 48%,#B5622E 48.3%),linear-gradient(180deg,#F3B57A,#E58B4F)}
+.a8{background:radial-gradient(circle at 50% 118%,#3D74E0 0 48%,#1C3C8C 48.5% 52%,rgba(28,60,140,0) 52.5%),radial-gradient(circle at 20% 20%,#FFFFFF 0 .6%,rgba(255,255,255,0) .8%),#060914}
+.nav{padding:59px 16px 0;display:flex;flex-direction:column;gap:2px}
+.lt{margin:0;font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px}
+.count{font-size:15px;line-height:20px;color:var(--label2);font-variant-numeric:tabular-nums}
+.list{margin:12px 0 0;padding:0;list-style:none}
+.row{position:relative;overflow:hidden}
+.act{position:absolute;top:0;right:0;bottom:0;width:88px;background:#C8102E;color:#FFFFFF;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:600}
+.act svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.slide{position:relative;background:var(--bg);display:flex;align-items:center;gap:14px;padding:12px 4px 12px 16px}
+.slide.open{transform:translateX(-88px)}
+.rl{flex:1;min-width:0;display:flex;align-items:center;gap:14px}
+.th{width:60px;height:90px;flex:none;border-radius:8px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tt{font-size:17px;line-height:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm{font-size:15px;line-height:20px;color:var(--label2);display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.star{width:13px;height:13px;fill:var(--accent);flex:none}
+.hb{width:44px;height:44px;flex:none;border-radius:22px;display:flex;align-items:center;justify-content:center}
+.hb svg{width:22px;height:22px;fill:var(--fav)}
+.sep{position:absolute;left:90px;right:0;bottom:0;height:.5px;background:var(--sep)}
+.foot{padding:16px 16px 140px;font-size:13px;line-height:18px;color:var(--label2);text-align:center}
+.none{padding:120px 40px 0;text-align:center;font-size:15px;line-height:20px;color:var(--label2)}
+.edge{position:absolute;left:0;right:0;bottom:0;height:120px;pointer-events:none}
+.light .edge{background:linear-gradient(to top,#FFFFFF 30%,rgba(255,255,255,0))}
+.dark .edge{background:linear-gradient(to top,#000000 30%,rgba(0,0,0,0))}
+.tabbar{position:absolute;left:50%;transform:translateX(-50%);bottom:25px;display:flex;gap:2px;padding:4px;border-radius:32px;background:var(--glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:0 0 0 .5px var(--glassBorder),var(--shadow)}
+.tab{width:100px;height:54px;border-radius:27px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;line-height:12px;font-weight:600;color:var(--label)}
+.tab:hover{color:var(--label)}
+.tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tab.on,.tab.on:hover{background:var(--glassHi);color:var(--accent)}
+.tab.on svg.fillme{fill:currentColor}
+.home{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--label)}
+</style>
+</helmet>
+<div class="scr {{theme}}">
+  <header class="nav">
+    <h1 class="lt">Favorites</h1>
+    <span class="count">{{countLabel}}</span>
+  </header>
+  <ul class="list">
+    <sc-for list="{{items}}" as="m" hint-placeholder-count="5">
+      <li class="row">
+        <sc-if value="{{m.open}}" hint-placeholder-val="{{ false }}">
+          <button class="act" onClick="{{m.remove}}" aria-label="Remove {{m.title}} from Favorites">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2c.1.9.8 1.6 1.7 1.6h5.8c.9 0 1.6-.7 1.7-1.6L17.5 7M10 11v6M14 11v6"></path></svg>
+            Remove
+          </button>
+        </sc-if>
+        <div class="slide {{m.cls}}">
+          <a class="rl" href="Details.dc.html">
+            <div class="th {{m.art}}" role="img" aria-label="Poster for {{m.title}}"></div>
+            <div class="tx">
+              <span class="tt">{{m.title}}</span>
+              <sc-if value="{{m.rated}}" hint-placeholder-val="{{ true }}">
+                <span class="tm">{{m.year}} · <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z"></path></svg>{{m.rating}}</span>
+              </sc-if>
+              <sc-if value="{{m.unrated}}" hint-placeholder-val="{{ false }}">
+                <span class="tm">Coming {{m.date}}</span>
+              </sc-if>
+            </div>
+          </a>
+          <button class="hb" onClick="{{m.remove}}" aria-label="Remove {{m.title}} from Favorites" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.6-9.2C.9 8 2.9 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.5 4.2 6.8-2.1 4.6-9.6 9.2-9.6 9.2z"></path></svg>
+          </button>
+          <div class="sep"></div>
+        </div>
+      </li>
+    </sc-for>
+  </ul>
+  <sc-if value="{{hasItems}}" hint-placeholder-val="{{ true }}">
+    <p class="foot">Saved on this iPhone. Available offline.</p>
+  </sc-if>
+  <sc-if value="{{isEmpty}}" hint-placeholder-val="{{ false }}">
+    <p class="none">No favorites yet. Tap the heart on any movie to save it here.</p>
+  </sc-if>
+  <div class="edge" aria-hidden="true"></div>
+  <nav class="tabbar" aria-label="Tabs">
+    <a class="tab" href="Main.dc.html">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect><path d="M7.5 4v16M16.5 4v16M3.5 8.5h4M3.5 12h4M3.5 15.5h4M16.5 8.5h4M16.5 12h4M16.5 15.5h4"></path></svg>
+      <span>Movies</span>
+    </a>
+    <a class="tab on" href="Favorites.dc.html" aria-current="page">
+      <svg class="fillme" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.6-9.2C.9 8 2.9 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.5 4.2 6.8-2.1 4.6-9.6 9.2-9.6 9.2z"></path></svg>
+      <span>Favorites</span>
+    </a>
+  </nav>
+  <div class="home" aria-hidden="true"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appearance":{"editor":"enum","options":["Light","Dark"],"default":"Light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { removed: {} };
+  }
+  renderVals() {
+    const all = [
+      { id: 'tide', title: 'The Long Tide', year: '2026', rating: '7.8', art: 'a1' },
+      { id: 'kings', title: 'Saltwater Kings', year: '2004', rating: '8.7', art: 'a9', open: true },
+      { id: 'north', title: 'Northbound', date: 'Mar 5, 2027', art: 'a3' },
+      { id: 'quiet', title: 'Quiet Hours', year: '2026', rating: '6.9', art: 'a6' },
+      { id: 'copper', title: 'Copper Valley', year: '1997', rating: '8.6', art: 'a11' },
+      { id: 'orbit', title: 'Low Orbit', year: '2026', rating: '7.5', art: 'a8' }
+    ];
+    const items = all.filter((m) => !this.state.removed[m.id]).map((m) => ({
+      ...m,
+      open: !!m.open,
+      cls: m.open ? 'open' : '',
+      rated: !!m.rating,
+      unrated: !m.rating,
+      remove: () => this.setState({ removed: { ...this.state.removed, [m.id]: true } })
+    }));
+    const n = items.length;
+    return {
+      theme: (this.props.appearance ?? 'Light') === 'Dark' ? 'dark' : 'light',
+      items,
+      countLabel: n === 1 ? '1 movie' : n + ' movies',
+      hasItems: n > 0,
+      isEmpty: n === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

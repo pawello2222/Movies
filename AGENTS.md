@@ -1,0 +1,39 @@
+# Movies — Project Instructions
+
+Source of truth for product: `Documentation/PRD.md`. Build plan: `Documentation/IMPLEMENTATION_PLAN.md`. Designs and tokens: `Documentation/Design/`.
+
+This repository is self-contained: it depends on no external shared packages. Where these instructions and the PRD's requirements disagree, the requirements win.
+
+## Product
+
+"Movies" (bundle ID `com.tersacore.movies`) lets users browse the latest movies by category, see details and trailers, and keep favorites, with offline support. iOS (SwiftUI) comes first and Android (Compose) follows. Both sit on a shared Kotlin Multiplatform core and talk to a Spring Boot backend.
+
+## Layout
+
+- `Backend/`: Spring Boot (Kotlin), standalone Gradle build, Docker Compose with PostgreSQL.
+- `Mobile/shared/`: KMP module with domain, data (Ktor, SQLDelight), MVI stores and the `MoviesGraph` composition root.
+- `Mobile/iosApp/`: SwiftUI app, a thin UI over the shared stores via SKIE.
+- `Postman/`, `Documentation/`.
+
+## Engineering rules
+
+- **Architecture:** MVI + Clean Architecture. Views send intents and render immutable state. Reducers are pure. No networking or persistence in views. Dependencies are passed in through constructors at composition roots. No singletons or global mutable state.
+- **Swift:** Swift 6 with strict concurrency set to complete, MainActor default isolation, and clean compiles with no warnings. No force-unwraps, `try!`, unhandled `try?`, or `print`. All user-facing copy goes through `Localizable.xcstrings` with semantic snake_case keys. Use design tokens, never hardcoded spacing, colors or fonts. Keep `body` small and decompose past ~150 lines.
+- **Kotlin:** idiomatic and immutable by default. Preserve coroutine cancellation and inject dispatchers. No `!!` outside known-safe boundaries. Surface errors as typed values (`DataError`) and never swallow them.
+- **Backend:** RFC 9457 Problem Details for errors, validation at the edge, config from the environment (never hardcode keys).
+- **Dependencies:** keep them minimal and pinned in version catalogs. Get approval before adding a new one.
+- **Hacks or workarounds:** surface the trade-off for sign-off first.
+- **Tests:** write them alongside the code. Reducers, stores, mappers, repositories and sync are covered in shared tests; the web layer and persistence are covered in backend tests.
+
+## Build & Test
+
+To be filled in as milestones land:
+- backend: `./gradlew test`, `docker compose up --build`
+- shared: `./gradlew :shared:allTests`
+- iOS: an `xcodebuild` invocation
+
+## Commits
+
+Use conventional commits, `type(scope): subject`. Scopes:
+- `backend`, `shared`, `ios`, `android`, `ds` (design system)
+- `docs`, `ci`, `tools`

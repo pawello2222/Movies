@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movie details</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.scr{position:relative;width:390px;height:844px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--label);-webkit-font-smoothing:antialiased}
+.light{--bg:#FFFFFF;--surface:#F2F2F7;--label:#000000;--label2:#6C6C70;--sep:rgba(60,60,67,.16);--accent:#A85500;--onAccent:#FFFFFF;--fav:#E5254B;--glass:rgba(250,250,252,.80);--glassHi:rgba(0,0,0,.06);--glassBorder:rgba(0,0,0,.08);--shadow:0 10px 30px rgba(0,0,0,.12);--bdOpacity:.38}
+.dark{--bg:#000000;--surface:#1C1C1E;--label:#FFFFFF;--label2:#A1A1A6;--sep:rgba(255,255,255,.10);--accent:#FFB340;--onAccent:#1F1300;--fav:#FF375F;--glass:rgba(38,38,42,.72);--glassHi:rgba(255,255,255,.12);--glassBorder:rgba(255,255,255,.10);--shadow:0 10px 30px rgba(0,0,0,.5);--bdOpacity:.62}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.a1{background:radial-gradient(circle at 50% 50%,#FFD9A0 0 13%,rgba(255,217,160,0) 13.5%),linear-gradient(180deg,#0E2A44 0%,#1F5877 52%,#D99A5B 52.2%,#7A3E2A 100%)}
+.bd{position:absolute;left:-80px;right:-80px;top:-60px;height:600px;filter:blur(56px) saturate(140%);opacity:var(--bdOpacity)}
+.fade{position:absolute;left:0;right:0;top:300px;height:260px}
+.light .fade{background:linear-gradient(to bottom,rgba(255,255,255,0),#FFFFFF)}
+.dark .fade{background:linear-gradient(to bottom,rgba(0,0,0,0),#000000)}
+.tb{position:absolute;left:16px;right:16px;top:54px;display:flex;justify-content:space-between;z-index:2}
+.gb{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;background:var(--glass);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:0 0 0 .5px var(--glassBorder),0 4px 14px rgba(0,0,0,.16);color:var(--label)}
+.gb svg{width:20px;height:20px}
+.chev{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ho{fill:none;stroke:var(--label);stroke-width:1.9;stroke-linejoin:round}
+.hf{fill:var(--fav)}
+.hero{position:absolute;left:50%;top:104px;width:216px;margin-left:-108px;aspect-ratio:2/3;border-radius:16px;overflow:hidden;box-shadow:0 0 0 .5px rgba(255,255,255,.08),0 24px 56px rgba(0,0,0,.45)}
+.pt{position:absolute;left:18px;right:18px;bottom:22px;color:#FFF3DC;font-size:26px;line-height:1.0;font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+.pc{position:absolute;left:18px;right:18px;top:18px;color:#FFF3DC;opacity:.8;font-size:9px;font-weight:600;letter-spacing:.2em;text-transform:uppercase}
+.info{position:absolute;left:0;right:0;top:452px;padding:0 16px;display:flex;flex-direction:column;gap:20px}
+.head{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.title{margin:0;font-size:28px;line-height:34px;font-weight:700;letter-spacing:.36px;text-wrap:balance}
+.meta{display:flex;align-items:center;gap:6px;font-size:15px;line-height:20px;color:var(--label2);font-variant-numeric:tabular-nums}
+.meta b{color:var(--label);font-weight:600}
+.star{width:14px;height:14px;fill:var(--accent)}
+.dot{opacity:.6}
+.play{height:50px;border-radius:25px;background:var(--accent);color:var(--onAccent);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.play svg{width:16px;height:16px;fill:currentColor}
+.ov{display:flex;flex-direction:column;gap:6px}
+.ovh{margin:0;font-size:20px;line-height:25px;font-weight:600}
+.ovb{margin:0;font-size:17px;line-height:22px;color:var(--label);text-wrap:pretty}
+.edge{position:absolute;left:0;right:0;bottom:0;height:120px;pointer-events:none}
+.light .edge{background:linear-gradient(to top,#FFFFFF 30%,rgba(255,255,255,0))}
+.dark .edge{background:linear-gradient(to top,#000000 30%,rgba(0,0,0,0))}
+.tabbar{position:absolute;left:50%;transform:translateX(-50%);bottom:25px;display:flex;gap:2px;padding:4px;border-radius:32px;background:var(--glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:0 0 0 .5px var(--glassBorder),var(--shadow)}
+.tab{width:100px;height:54px;border-radius:27px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;line-height:12px;font-weight:600;color:var(--label)}
+.tab:hover{color:var(--label)}
+.tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tab.on,.tab.on:hover{background:var(--glassHi);color:var(--accent)}
+.home{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--label)}
+</style>
+</helmet>
+<div class="scr {{theme}}">
+  <div class="bd a1" aria-hidden="true"></div>
+  <div class="fade" aria-hidden="true"></div>
+  <div class="tb">
+    <a class="gb" href="Main.dc.html" aria-label="Back to Movies">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="chev" d="M14.5 5 7.5 12l7 7"></path></svg>
+    </a>
+    <button class="gb" aria-label="{{favLabel}}" aria-pressed="{{fav}}" onClick="{{toggle}}">
+      <sc-if value="{{fav}}" hint-placeholder-val="{{ true }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="hf" d="M12 20.5s-7.5-4.6-9.6-9.2C.9 8 2.9 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.5 4.2 6.8-2.1 4.6-9.6 9.2-9.6 9.2z"></path></svg>
+      </sc-if>
+      <sc-if value="{{notFav}}" hint-placeholder-val="{{ false }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ho" d="M12 20.5s-7.5-4.6-9.6-9.2C.9 8 2.9 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.5 4.2 6.8-2.1 4.6-9.6 9.2-9.6 9.2z"></path></svg>
+      </sc-if>
+    </button>
+  </div>
+  <div class="hero a1" role="img" aria-label="Poster for The Long Tide">
+    <span class="pc">A film by Ines Moreau</span>
+    <span class="pt">The Long Tide</span>
+  </div>
+  <div class="info">
+    <div class="head">
+      <h1 class="title">The Long Tide</h1>
+      <div class="meta">
+        <span>2026</span>
+        <span class="dot">·</span>
+        <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z"></path></svg>
+        <span><b>7.8</b> / 10</span>
+        <span class="dot">·</span>
+        <span>2,431 ratings</span>
+      </div>
+    </div>
+    <button class="play">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.3-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"></path></svg>
+      Play Trailer
+    </button>
+    <section class="ov">
+      <h2 class="ovh">Overview</h2>
+      <p class="ovb">When a storm surge cuts a fishing island off for a week, a retired lighthouse keeper and her estranged son have to keep the lamp lit and the town calm until the ferry can return.</p>
+    </section>
+  </div>
+  <div class="edge" aria-hidden="true"></div>
+  <nav class="tabbar" aria-label="Tabs">
+    <a class="tab on" href="Main.dc.html" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect><path d="M7.5 4v16M16.5 4v16M3.5 8.5h4M3.5 12h4M3.5 15.5h4M16.5 8.5h4M16.5 12h4M16.5 15.5h4"></path></svg>
+      <span>Movies</span>
+    </a>
+    <a class="tab" href="Favorites.dc.html">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.6-9.2C.9 8 2.9 4.5 6.6 4.5c2.2 0 3.7 1.2 5.4 3.2 1.7-2 3.2-3.2 5.4-3.2 3.7 0 5.7 3.5 4.2 6.8-2.1 4.6-9.6 9.2-9.6 9.2z"></path></svg>
+      <span>Favorites</span>
+    </a>
+  </nav>
+  <div class="home" aria-hidden="true"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appearance":{"editor":"enum","options":["Light","Dark"],"default":"Dark"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { fav: true };
+  }
+  renderVals() {
+    const fav = this.state.fav;
+    return {
+      theme: (this.props.appearance ?? 'Dark') === 'Dark' ? 'dark' : 'light',
+      fav,
+      notFav: !fav,
+      favLabel: fav ? 'Remove from Favorites' : 'Add to Favorites',
+      toggle: () => this.setState({ fav: !this.state.fav })
+    };
+  }
+}
+</script>
+</body>
+</html>

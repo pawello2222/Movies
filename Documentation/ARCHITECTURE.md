@@ -8,19 +8,21 @@ How the app, the shared Kotlin core and the backend fit together, and how data m
 flowchart TB
   subgraph iOS["iOS app (SwiftUI)"]
     Views["Screens & components<br/>MovieList · MovieDetails · Favorites"]
-    Host["StoreHost<br/>(@Observable bridge)"]
-    Poster["PosterPipeline<br/>memory + disk, 1-day TTL"]
+    VM["ViewModels<br/>(ObservableStore bridge)"]
+    Poster["PosterImageLoader<br/>memory + disk, 1-day TTL"]
     Net["NetworkMonitor<br/>(NWPathMonitor)"]
   end
 
   subgraph Shared["Shared KMP module (Kotlin)"]
     Stores["MVI stores<br/>state · intents · pure reducers"]
+    UseCases["Use cases<br/>LoadMovieListing · ToggleFavorite · ObserveAppHealth …"]
     Repos["Repositories<br/>OfflineFirstMovieRepository<br/>LocalFirstFavoritesRepository"]
-    Failover["FailoverMovieDataSource<br/>+ SourceHealthTracker (circuit breaker)"]
-    BackendClient["Backend client (Ktor)"]
-    TmdbClient["TMDB client (Ktor)"]
-    Sync["FavoritesSyncer (outbox)"]
-    DB[("SQLDelight<br/>catalog cache · favorites · user id")]
+    Local["Local data sources<br/>(SQLDelight)"]
+    Failover["FailoverMovieRemoteDataSource<br/>+ BackendCircuitBreaker"]
+    BackendRemote["Backend remote data sources (Ktor)"]
+    TmdbRemote["TMDB remote data source (Ktor)"]
+    Sync["FavoritesSynchronizer (outbox)"]
+    DB[("SQLite<br/>catalog cache · favorites · installation id")]
   end
 
   subgraph Server["Backend (Docker Compose)"]
@@ -31,17 +33,17 @@ flowchart TB
   TMDB["TMDB API"]
   CDN["TMDB image CDN"]
 
-  Views -- intents --> Host --> Stores
-  Stores -- StateFlow → AsyncSequence (SKIE) --> Host -- state --> Views
+  Views -- intents --> VM --> Stores
+  Stores -- StateFlow → AsyncSequence (SKIE) --> VM -- state --> Views
   Views --> Poster --> CDN
   Net -- connectivity --> Stores
-  Stores --> Repos
-  Repos --> DB
+  Stores --> UseCases --> Repos
+  Repos --> Local --> DB
   Repos --> Failover
-  Failover -- primary --> BackendClient --> API
-  Failover -- fallback --> TmdbClient --> TMDB
-  Sync --> DB
-  Sync --> BackendClient
+  Failover -- primary --> BackendRemote --> API
+  Failover -- fallback --> TmdbRemote --> TMDB
+  Sync --> Local
+  Sync --> BackendRemote
   API --> PG
   API --> TMDB
 ```
@@ -50,21 +52,24 @@ flowchart TB
 
 | Layer | Lives in | Depends on | Contains |
 |---|---|---|---|
-| Presentation (UI) | `Mobile/iosApp` | Shared presentation | SwiftUI views and design system. Views render state and send intents; they hold no logic |
-| Presentation (state) | `shared/presentation` | Domain | MVI stores: immutable `State`, sealed `Intent`, internal `Mutation`, and a pure reducer |
-| Domain | `shared/domain` | nothing | Models, `DataError`, `AppHealth`, repository interfaces |
-| Data | `shared/data` | Domain | Ktor clients and DTO mappers, the failover data source, SQLDelight DAOs, repositories, sync |
-| Platform | `shared/platform`, `iosApp/Platform` | Domain | Clock, connectivity, configuration. Implemented natively and pushed into the graph |
+| UI | `Mobile/iosApp` | Shared presentation | SwiftUI screens, content views and the design system. Views render state and send intents; they hold no logic |
+| Presentation | `shared/presentation` | Domain use cases | MVI stores: immutable `State`, sealed `Intent`, internal `Mutation`, and a pure reducer |
+| Domain | `shared/domain` | nothing | Models, `DataError`, repository interfaces, and use cases holding the business rules (cache freshness, app health, favorites) |
+| Data | `shared/data` | Domain | Remote data sources (Ktor) with failover and a circuit breaker, local data sources (SQLDelight), repositories composing them, favorites sync |
+| Platform | `shared/platform`, `iosApp/Data` | Domain | Configuration, clock and connectivity, implemented by the host app and pushed into the container |
 
-`MoviesGraph` is the single composition root and uses constructor injection only. The iOS `AppEnvironment` builds it once at launch. Each screen asks the graph for its own store and closes it when the screen goes away, through `StoreHost`'s `isolated deinit`.
+`MoviesContainer` is the shared composition root and uses constructor injection only. The iOS `DIContainer` builds it
+once at launch, together with the iOS services (`PosterImageLoader`, `NetworkMonitor`). Each screen asks the container
+for its store; its ViewModel (`ObservableStore`) starts the store when the view appears and closes it on release
+(`isolated deinit`). [CONVENTIONS.md](CONVENTIONS.md) lists the naming rules and folder layout.
 
 ## MVI loop
 
 ```mermaid
 flowchart LR
   V["View"] -- "Intent" --> S["Store.dispatch"]
-  S -- "side effect<br/>(repository call)" --> R["Repository"]
-  R -- "result" --> M["Mutation"]
+  S -- "side effect" --> U["Use case"]
+  U -- "result" --> M["Mutation"]
   M --> Red["Reducer<br/>(State, Mutation) → State"]
   Red --> St["StateFlow&lt;State&gt;"]
   St -- "observe()" --> V
@@ -76,8 +81,9 @@ Reducers are pure functions and are tested without coroutines. Stores own a `Sto
 
 ```mermaid
 sequenceDiagram
-  participant V as MovieListView
+  participant V as MovieListContent
   participant S as MovieListStore
+  participant U as LoadMovieListingUseCase
   participant R as MovieRepository
   participant DB as SQLDelight
   participant F as Failover
@@ -85,14 +91,16 @@ sequenceDiagram
   participant T as TMDB
 
   V->>S: SelectCategory(upcoming)
-  S->>R: cachedListing(upcoming)
+  S->>U: invoke(upcoming)
+  U->>R: cachedListing(upcoming)
   R->>DB: pages + fetched_at
-  DB-->>S: cached movies (if any)
+  DB-->>U: cached movies (if any)
+  U-->>S: Cached(listing, isStale)
   S-->>V: items shown at once (status Refreshing if stale)
   alt cache is fresh (< 1 h)
     S-->>V: Idle, no network call
   else stale or missing
-    S->>R: fetchPage(upcoming, 1)
+    U->>R: fetchPage(upcoming, 1)
     R->>F: moviePage
     F->>B: GET /api/v1/movies?category=upcoming&page=1
     alt backend healthy
@@ -104,7 +112,8 @@ sequenceDiagram
     end
     F-->>R: MoviePage
     R->>DB: replace category cache
-    R-->>S: page
+    R-->>U: page
+    U-->>S: Fetched(page)
     S-->>V: Idle with fresh items
   end
   Note over S,V: If every source fails: cached items stay (isShowingCachedContent),<br/>or FirstPageFailed shows a full-screen error / offline state.
@@ -139,13 +148,17 @@ stateDiagram-v2
 
 ## Backend
 
-Feature packages `movies/`, `favorites/` and `common/`. TMDB responses map to a small domain model, which is cached and then mapped to API DTOs. Favorites are stored through Spring Data JDBC with a composite primary key `(user_id, movie_id)`. Every error is an RFC 9457 problem. See [Backend/README.md](../Backend/README.md) for the endpoint table and design decisions.
+Feature packages `movies/` (with all TMDB code in `movies/tmdb/`), `favorites/` and `common/`. TMDB responses map to a small domain model, which is cached and then mapped to API DTOs. Favorites are stored through Spring Data JDBC with a composite primary key `(user_id, movie_id)`. Every error is an RFC 9457 problem. See [Backend/README.md](../Backend/README.md) for the endpoint table and design decisions.
 
 ## Poster images
 
-`PosterPipeline` is an actor:
+`PosterImageLoader` (an actor) loads posters for display:
 1. **Memory:** checks an `NSCache` of downsampled images, keyed by URL and size.
-2. **Disk:** checks the original bytes in `Caches/Posters/<sha256>`, using each file's modification date for freshness.
-3. **Network:** downloads otherwise, sharing one in-flight task per URL.
+2. **Disk:** `PosterDiskCache` checks the original bytes in `Caches/Posters/<sha256>`, using each file's modification
+   date for freshness.
+3. **Network:** downloads otherwise, sharing one in-flight task per URL and cancelling it once nobody waits for it.
 
-Both tiers expire after **24 hours**. The `URLSession` runs without a `URLCache`, because TMDB's CDN headers allow caching for about a year and would bypass the expiry. Decoding and downsampling run off the actor through ImageIO (`@concurrent`). Expired files are swept at launch.
+Both tiers expire after **24 hours**. The `URLSession` runs without a `URLCache`, because TMDB's CDN headers allow
+caching for about a year and would bypass the expiry. `ImageDownsampler` decodes straight to display size with ImageIO,
+off the actor (`@concurrent`); bytes are stored only after they decode, so a captive-portal page can't poison the
+cache. Expired files are swept at launch.

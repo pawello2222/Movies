@@ -53,41 +53,43 @@ The simulator reaches a backend on the Mac at `http://localhost:8080`. Plain HTT
 See [Documentation/ARCHITECTURE.md](../Documentation/ARCHITECTURE.md) for diagrams of the components, the MVI loop, the list-loading sequence and favorites sync. In short:
 
 ```
-SwiftUI views ──intents──▶ StoreHost ──▶ MVI store (Kotlin) ──▶ repositories ──▶ SQLDelight
-      ▲                                      │                       └──▶ FailoverMovieDataSource
-      └──────────── state (StateFlow → AsyncSequence) ◀───────────────────────┘   ├─ backend (primary)
-                                                                                   └─ TMDB (fallback)
+SwiftUI screen ──intents──▶ ViewModel (ObservableStore) ──▶ MVI store ──▶ use cases ──▶ repositories
+      ▲                                                          │               ├─▶ local data sources (SQLDelight)
+      └──────────── state (StateFlow → AsyncSequence) ◀──────────┘               └─▶ FailoverMovieRemoteDataSource
+                                                                                       ├─ backend (primary)
+                                                                                       └─ TMDB (fallback)
 ```
 
 ```
 Mobile/
 ├── shared/src/commonMain/kotlin/com/tersacore/movies/
-│   ├── domain/        models, DataError, AppHealth, repository interfaces
-│   ├── data/          remote (backend, tmdb, failover), local (SQLDelight), repository, sync
-│   ├── presentation/  StoreCore + MovieList / MovieDetails / Favorites / AppStatus stores
+│   ├── domain/        models, errors, repository interfaces, use cases
+│   ├── data/          remote (backend, tmdb, failover, circuit breaker), local (SQLDelight), repository, sync
+│   ├── presentation/  one package per screen (state, intent, mutation, reducer, store), MVI core, preview fixtures
 │   ├── platform/      AppConfig, Clock, ConnectivityMonitor
-│   └── MoviesGraph.kt composition root
+│   └── MoviesContainer.kt   composition root
 └── iosApp/Movies/
-    ├── App/           MoviesApp, AppEnvironment, RootView (tabs + offline capsule)
-    ├── Features/      MovieList, MovieDetails (with trailer player), Favorites
-    ├── Design/        Theme tokens, glass, shimmer, components (card, heart, states, status)
-    ├── Presentation/  StoreHost bridge, formatting, localization of shared types
-    ├── Platform/      PosterPipeline, NetworkMonitor
+    ├── App/           MoviesApp, AppRootView, DI container, navigation, app status, logging
+    ├── Data/          PosterImageLoader (+ disk cache, downsampler), NetworkMonitor
+    ├── Features/      MovieList, MovieDetails (with trailer player), Favorites: screen, content, ViewModel, components
+    ├── Presentation/  ObservableStore, design system (components, modifiers, styles), theme tokens, formatting
     └── Resources/     Localizable.xcstrings, Assets (icon, colors)
 ```
+
+[Documentation/CONVENTIONS.md](../Documentation/CONVENTIONS.md) explains the naming rules and the full folder layout.
 
 ## Key technical decisions
 
 - **KMP for everything below the UI.** Domain, data, caching, sync and the MVI stores are written once in Kotlin, with a test suite that runs on the JVM and on the iOS simulator. Android only needs Compose screens. SwiftUI stays fully native, so the app follows the HIG and doesn't look cross-platform.
-- **MVI with pure reducers.** Each screen has one immutable state, sealed intents and internal mutations, so every transition is a pure function that's easy to test. Stores use composition (`StoreCore`) rather than a generic base class, which gives Swift concrete types such as `SkieSwiftStateFlow<MovieListState>`.
+- **MVI on top of use cases.** Each screen has one immutable state, sealed intents and internal mutations, so every transition is a pure function that's easy to test. Stores call use cases only; business rules such as cache freshness and app health live in the domain layer. Stores use composition (`StoreCore`) rather than a generic base class, which gives Swift concrete types such as `SkieSwiftStateFlow<MovieListState>`.
 - **SKIE for interop.** It turns Kotlin Flows into Swift `AsyncSequence`s and sealed hierarchies into exhaustive Swift enums (`onEnum(of:)`). Without it, the Swift side would need hand-written wrappers and callback bridges.
-- **`StoreHost`, a small bridge.** It's an `@Observable` class that mirrors store state, is observed from `.task`, and closes the store in an `isolated deinit`. Views never touch Kotlin coroutines.
-- **The backend is optional (failover + circuit breaker).** `FailoverMovieDataSource` tries the backend and falls back to TMDB on any error. Only infrastructure errors trip the breaker; a 404 doesn't. While the breaker is open, requests go straight to TMDB, and "Check Again" probes the backend. The data source is an interface, so the source can be swapped by configuration.
+- **`ObservableStore`, a small bridge.** Each feature's ViewModel (`MovieListViewModel`, …) is this generic `@Observable` class over a Kotlin store: it mirrors the store's state, is observed from `.task`, starts the store lazily and closes it in an `isolated deinit`. Views never touch Kotlin coroutines.
+- **The backend is optional (failover + circuit breaker).** `FailoverMovieRemoteDataSource` tries the backend and falls back to TMDB on any error. Only infrastructure errors trip the breaker; a 404 doesn't. While the breaker is open, requests go straight to TMDB, and "Check Again" probes the backend. The data source is an interface, so the source can be swapped by configuration.
 - **Offline-first catalog.** Pages are cached per category in SQLDelight. A cached list shows immediately, refreshes if older than an hour, and stays on screen with a flag if the refresh fails. Details render at once from the cached snapshot, and only the trailer and extras need the network.
 - **Local-first favorites with an outbox.** The device is the source of truth, so favorites work with no backend at all. Changes sync to the backend, where 409 on add and 404 on delete count as success, which makes sync idempotent. A pull repairs a backend that lost its data.
-- **A custom poster cache instead of Kingfisher or Nuke.** The 1-day expiry is a hard requirement, and TMDB's year-long cache headers make `URLCache` unsuitable. About 200 lines give memory and disk tiers, downsampling, shared downloads and full test coverage, without a dependency.
+- **A custom poster loader instead of Kingfisher or Nuke.** The 1-day expiry is a hard requirement, and TMDB's year-long cache headers make `URLCache` unsuitable. `PosterImageLoader`, `PosterDiskCache` and `ImageDownsampler` give memory and disk tiers, downsampling, shared and cancellable downloads, with full test coverage and no dependency.
 - **Native transitions and chrome.** The zoom transition is iOS 18's `matchedTransitionSource` + `.navigationTransition(.zoom)`. iOS 26+ gets Liquid Glass, with materials on older versions. Dynamic Type, VoiceOver labels and Reduce Motion are respected.
-- **Few dependencies.** Ktor, kotlinx (coroutines, serialization), SQLDelight and SKIE in the shared module, plus Turbine for tests. The Swift side has no third-party dependencies.
+- **Few dependencies.** Ktor, kotlinx (coroutines, serialization), SQLDelight and SKIE in the shared module, plus Turbine for tests. The Swift app has no third-party dependencies; its tests use swift-snapshot-testing.
 
 ## Testing
 

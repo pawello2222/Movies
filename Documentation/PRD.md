@@ -88,7 +88,6 @@ None. Not a commercial product in v1.
 ## Decisions & open questions (living)
 
 - **Decided:**
-  - Requirements take precedence over house iOS conventions where they conflict.
   - Kotlin Multiplatform holds the domain, data and MVI stores. SwiftUI and Compose are thin UIs over them.
   - SQLDelight for on-device persistence.
   - Ktor client in the shared module. The backend uses Spring Boot only (no Ktor, Quarkus, Node.js or Python).

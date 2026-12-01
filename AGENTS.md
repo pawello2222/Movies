@@ -1,6 +1,6 @@
 # Movies — Project Instructions
 
-Source of truth for product: `Documentation/PRD.md`. Build plan: `Documentation/IMPLEMENTATION_PLAN.md`. Designs and tokens: `Documentation/Design/`.
+Source of truth for product: `Documentation/PRD.md`. Architecture: `Documentation/ARCHITECTURE.md`. Naming and folder layout: `Documentation/CONVENTIONS.md`. Build plan: `Documentation/IMPLEMENTATION_PLAN.md`. Designs and tokens: `Documentation/Design/`.
 
 This repository is self-contained: it depends on no external shared packages. Where these instructions and the PRD's requirements disagree, the requirements win.
 
@@ -11,7 +11,7 @@ This repository is self-contained: it depends on no external shared packages. Wh
 ## Layout
 
 - `Backend/`: Spring Boot (Kotlin), standalone Gradle build, Docker Compose with PostgreSQL.
-- `Mobile/shared/`: KMP module with domain, data (Ktor, SQLDelight), MVI stores and the `MoviesGraph` composition root.
+- `Mobile/shared/`: KMP module with domain (models, use cases), data (Ktor, SQLDelight), MVI stores and the `MoviesContainer` composition root.
 - `Mobile/iosApp/`: SwiftUI app, a thin UI over the shared stores via SKIE.
 - `Postman/`, `Documentation/`.
 

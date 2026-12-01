@@ -7,14 +7,14 @@
 
 | Area | Decision | Why |
 |---|---|---|
-| Precedence | Requirements first; house **code-quality** rules apply; house app shell (accents, icons, settings kit, `../Shared`) does not | Repo must be self-sufficient and build from a clean checkout |
+| Self-contained | No external shared packages; no appearance customization (accents, fonts, icons) | The repo builds from a clean checkout; the scope stays on the requirements |
 | Mobile architecture | **MVI + Clean Architecture**, shared **Kotlin Multiplatform** module holds domain, data and per-screen MVI stores | iOS now, Android later reuses ~everything except UI |
 | UI | SwiftUI (iOS 18+, built with Xcode 27 / iOS 27 SDK); Jetpack Compose later | Native look and feel per platform, HIG and Material |
 | Swift ↔ Kotlin | **SKIE** (Flows → `AsyncSequence`, sealed classes → Swift enums) | Idiomatic Swift without hand-written bridges |
 | Networking (mobile) | **Ktor client** (Darwin engine on iOS) + kotlinx.serialization | De facto KMP standard; Ktor is banned only on the backend |
 | Persistence (mobile) | **SQLDelight** | Typed SQL, mature native driver, reactive queries |
-| DI | Hand-written composition root (`MoviesGraph`) in shared; no DI framework | Small graph; fewer dependencies |
-| Images (iOS) | Small custom poster pipeline (memory + disk, 1-day TTL) | TMDB's CDN sends ~1-year cache headers, so `URLCache` alone can't enforce 1 day; ~200 testable lines vs a dependency |
+| DI | Hand-written composition roots (`MoviesContainer` in shared, `DIContainer` on iOS); no DI framework | Small object graph; fewer dependencies |
+| Images (iOS) | Small custom poster loader, `PosterImageLoader` (memory + disk, 1-day TTL) | TMDB's CDN sends ~1-year cache headers, so `URLCache` alone can't enforce 1 day; ~200 testable lines vs a dependency |
 | Backend | Kotlin + Spring Boot 4 (MVC, virtual threads), PostgreSQL, Flyway, Spring Data JDBC, Spring Cache + Caffeine, springdoc | Required stack; JDBC fits immutable Kotlin data classes better than JPA |
 | API | REST under `/api/v1`, RFC 9457 Problem Details for errors | Clean separation from `/swagger-ui`, `/v3/api-docs`, `/actuator`; versioning from day one |
 | Contract | Code-first (springdoc), exported `openapi.yaml` committed and drift-checked in CI | Live docs plus a reviewable contract in the repo |
@@ -44,7 +44,7 @@ Movies/
 
 - **No separate top-level `api/` folder.** The contract is generated from backend code, so it lives with the backend. A shared contract folder only pays off with contract-first code generation for several consumers. The mobile client also has to speak TMDB's shape, so it keeps small hand-written DTOs instead.
 - **Two independent Gradle builds** (Backend, Mobile). They share nothing, so the backend's Docker build context is just `Backend/`, and mobile tooling never touches Spring.
-- Top-level folders use CapitalCase (house convention). Gradle modules inside `Mobile/` keep KMP's lowercase conventions (`shared`, `iosApp`).
+- Top-level folders use CapitalCase. Gradle modules inside `Mobile/` keep KMP's lowercase conventions (`shared`, `iosApp`).
 
 ## 3. System overview
 
@@ -139,24 +139,23 @@ com.tersacore.movies
 
 ```
 shared/src/commonMain/kotlin/com/tersacore/movies/
-├── domain/        Movie, MovieDetails, Trailer, MovieCategory, Page, DataError, AppHealth
-│                  repository interfaces, use cases (ObserveMovies, LoadNextPage, ToggleFavorite, …)
+├── domain/        models, DataError, repository interfaces, use cases (LoadMovieListing, ToggleFavorite, …)
 ├── data/
-│   ├── remote/    MovieRemoteDataSource (interface)
-│   │              backend/ BackendApi + DTOs + mapper
-│   │              tmdb/    TmdbApi + DTOs + mapper
-│   │              FailoverMovieDataSource, SourceHealthTracker
-│   ├── local/     SQLDelight schema (.sq), MovieCacheDao, FavoritesDao, AppMetaDao
-│   ├── repository/ OfflineFirstMovieRepository, LocalFirstFavoritesRepository
-│   └── sync/      FavoritesSyncer (outbox push + merge pull)
-├── presentation/  Store<S, I, E> base; MovieListStore, MovieDetailsStore, FavoritesStore, AppStatusStore
-├── platform/      ConnectivityMonitor, Clock, AppConfig (interfaces, implemented natively)
-└── MoviesGraph.kt composition root (MoviesGraph.create(config, connectivity, driverFactory))
+│   ├── remote/    MovieRemoteDataSource, FavoritesRemoteDataSource, FailoverMovieRemoteDataSource,
+│   │              BackendCircuitBreaker; backend/ and tmdb/ data sources + DTOs + mappers
+│   ├── local/     SQLDelight schema (.sq), MovieLocalDataSource, FavoritesLocalDataSource, installation id
+│   ├── repository/ OfflineFirstMovieRepository, LocalFirstFavoritesRepository, backend status
+│   └── sync/      FavoritesSynchronizer (outbox push + merge pull)
+├── presentation/  StoreCore + one package per screen: state, intent, mutation, reducer, store
+├── platform/      ConnectivityMonitor, Clock, AppConfig (implemented by the host app)
+└── MoviesContainer.kt composition root
 ```
+
+[CONVENTIONS.md](CONVENTIONS.md) holds the naming rules and the full, current folder layout.
 
 ### 5.1 MVI
 
-- `Store<State, Intent, Effect>` exposes `state: StateFlow<State>` and `effects: Flow<Effect>` (one-off events such as "favorite sync failed"), plus `dispatch(intent)` and `close()`.
+- Each store exposes `state: StateFlow<State>`, `start()`, `dispatch(intent)` and `close()`, and calls use cases only.
 - Intents → **pure reducer** `(State, Result) -> State`. Side effects run in the store's scope, on an injected dispatcher. Reducers are unit-tested without coroutines.
 - Example: `MovieListState(category, items, paging: Idle | LoadingFirst | LoadingNext | EndReached | FirstPageError(e) | NextPageError(e), favoriteIds, isShowingCached)`.
 - Intents: `SelectCategory`, `LoadNextPage`, `Retry`, `Refresh`, `ToggleFavorite(id)`.
@@ -164,11 +163,11 @@ shared/src/commonMain/kotlin/com/tersacore/movies/
 
 ### 5.2 Data source failover (swappable)
 
-- `MovieRemoteDataSource` has two implementations: `BackendMovieDataSource` and `TmdbMovieDataSource`. `FailoverMovieDataSource` wraps any primary and fallback pair.
+- `MovieRemoteDataSource` has two implementations: `BackendMovieRemoteDataSource` and `TmdbMovieRemoteDataSource`. `FailoverMovieRemoteDataSource` wraps the backend and an optional fallback.
 - **Failover triggers:** transport errors, timeouts and 5xx from the backend. The backend is then marked unhealthy for a cool-down (circuit breaker, starting at 30 s with backoff) and the fallback answers. Calls skip the backend until the cool-down expires.
 - **No failover** on 4xx such as 404: those are real answers.
 - Configuration selects the mode: `backend+tmdb` (default), `backend only` (no TMDB key), or `tmdb only` (no backend URL). This also makes the data source swappable through configuration.
-- `SourceHealthTracker` + `ConnectivityMonitor` → `AppHealth`, one of:
+- `BackendCircuitBreaker` + `ConnectivityMonitor` → `AppHealth` (via `ObserveAppHealthUseCase`), one of:
   - `Normal`
   - `LimitedMode`: backend down, using TMDB
   - `Offline`: showing cached content
@@ -184,7 +183,7 @@ shared/src/commonMain/kotlin/com/tersacore/movies/
 
 - `favorite(movie_id PK, snapshot…, created_at, sync_state: synced | pending_add | pending_delete)`. Rows marked pending delete are hidden from the UI.
 - `ToggleFavorite` writes locally right away (an optimistic UI that is also the source of truth) and enqueues a sync.
-- **Syncer triggers:** app start, connectivity regained, backend healthy again, and a debounced trigger after local changes.
+- **Sync triggers (`FavoritesSynchronizer`):** app start, connectivity regained, backend healthy again, and a debounced trigger after local changes.
 - **Push:** POST and DELETE requests. 409 on add or 404 on delete counts as success. Failures stay pending.
 - **Pull merge:** server items not known locally and not pending delete are added. Local synced items missing on the server are re-pushed (this covers a server database reset).
 - `userId` is a UUID created on first launch and stored in `app_meta`.
@@ -206,22 +205,20 @@ shared/src/commonMain/kotlin/com/tersacore/movies/
 
 ```
 iosApp/Movies/
-├── App/          MoviesApp, AppEnvironment (builds MoviesGraph), RootTabView, StatusBannerHost
+├── App/           MoviesApp, AppRootView, DI/DIContainer, Navigation/, Status/AppStatusViewModel, Logging/
+├── Data/          Images/ (PosterImageLoader, PosterDiskCache, ImageDownsampler), Connectivity/NetworkMonitor
 ├── Features/
-│   ├── MovieList/    MovieListView, CategoryPicker, components
-│   ├── MovieDetails/ MovieDetailsView, TrailerPlayerView (WKWebView, youtube-nocookie embed)
-│   └── Favorites/    FavoritesView
-├── Presentation/ StoreObserver (@Observable wrapper over a KMP store), DataError+Localized, formatting
-├── Platform/     NWPathConnectivityMonitor (implements shared interface), PosterPipeline (actor), Clock
-├── Design/       tokens (from Documentation/Design/TOKENS.md), PosterCard, PosterImage, FavoriteButton,
-│                 StatusBanner, state views (on top of ContentUnavailableView), skeletons
-└── Resources/    Localizable.xcstrings, Assets (app icon)
+│   ├── MovieList/    MovieListScreen, MovieListContent, MovieListViewModel, Components/
+│   ├── MovieDetails/ MovieDetailsScreen, MovieDetailsContent, MovieDetailsViewModel, Components/ (trailer player)
+│   └── Favorites/    FavoritesScreen, FavoritesViewModel, Components/
+├── Presentation/  MVI/ObservableStore, Design/ (components, modifiers, styles), Theme/, Formatting/, Localization/
+└── Resources/     Localizable.xcstrings, Assets (app icon)
 ```
 
-- **Store bridge:** `StoreObserver<State>` is `@MainActor @Observable`. It iterates `store.state` (a SKIE AsyncSequence) in a task tied to the view's lifetime and exposes `send(_ intent)`. Views stay purely declarative.
+- **Store bridge:** `ObservableStore` is `@MainActor @Observable`; each feature's ViewModel is a typealias over it. It iterates `store.state` (a SKIE AsyncSequence) in a task tied to the view's lifetime and exposes `send(_ intent)`. Views stay purely declarative.
 - **Navigation:** a `NavigationStack` per tab with a typed `Route`. The list → details **zoom transition** uses `matchedTransitionSource(id:in:)` + `.navigationTransition(.zoom(sourceID:in:))`.
 - **Infinite scroll:** `LazyVGrid`. `LoadNextPage` is sent when a card within the last ~6 appears, and the footer shows a loader or an inline retry.
-- **Poster pipeline:**
+- **Poster loader (`PosterImageLoader`):**
   - an actor with a memory tier (`NSCache`, decoded and downsampled through ImageIO) and a disk tier (`Caches/Posters/<sha256>`)
   - **expiry after 24 h** based on file date and an injected clock
   - in-flight request de-duplication, and a sweep of expired files at launch
@@ -237,7 +234,7 @@ iosApp/Movies/
 | API clients | Ktor `MockEngine` | Status → `DataError` mapping, query building |
 | Failover | Fakes + test clock | Triggers, cool-down, no failover on 4xx, health emission |
 | Repositories & sync | SQLDelight in-memory driver (JVM) | Cache-then-refresh, offline fallback, outbox, merge |
-| iOS | Swift Testing | Poster pipeline TTL and dedupe, StoreObserver, error localization |
+| iOS | Swift Testing | Poster loader TTL and dedupe, error localization, screen snapshots |
 | iOS UI smoke | XCUITest with `-UITestFixtures` (fixture data source) | List → details → favorite → favorites tab |
 | Backend | JUnit 5, MockMvcTester, Testcontainers | See §4.4 |
 
@@ -270,8 +267,8 @@ The backend (M1) and shared core (M2) are independent and can be built in parall
 | M0 | **Bootstrap**: git init, layout, ignore and attribute files, README skeletons, `AGENTS.md`, GitHub repo | Repo pushed to GitHub. CI workflows land with the first real builds in M1/M2, so there are no placeholder jobs |
 | M1 | **Backend**: TMDB client, movie endpoints, caching, error handling → favorites + Flyway + Postgres → OpenAPI export → Docker / Compose → tests → Postman → README | `docker compose up` serves Swagger. All tests are green. The Postman happy path and error scenarios pass |
 | M2 | **Shared core**: domain, errors, MVI base → TMDB + backend clients → failover + health → SQLDelight cache + repos → favorites sync → stores | `jvmTest` and `iosSimulatorArm64Test` are green, with reducers and stores fully covered |
-| M3 | **iOS shell**: Xcode project, Gradle integration, xcconfig secrets, `AppEnvironment`, tokens, tab bar, StoreObserver | App launches. Store state renders. Builds from a clean checkout |
-| M4 | **iOS features**: list (filter, infinite scroll, poster pipeline) → details (zoom, trailer) → favorites → global status banner and all states | Every screen matches the designs in all states |
+| M3 | **iOS shell**: Xcode project, Gradle integration, xcconfig secrets, `DIContainer`, tokens, tab bar, `ObservableStore` | App launches. Store state renders. Builds from a clean checkout |
+| M4 | **iOS features**: list (filter, infinite scroll, poster loader) → details (zoom, trailer) → favorites → global status banner and all states | Every screen matches the designs in all states |
 | M5 | **Quality pass**: Swift tests, UI smoke test, accessibility audit, Instruments scroll and memory check, offline / backend-down / TMDB-down manual matrix | Matrix passes. No warnings. Tests are green |
 | M6 | **Docs**: root, Mobile and Backend READMEs (architecture, decisions, limitations, future work), architecture diagram, CI green | A fresh clone followed step by step works |
 | M7 | **Android** (later): `androidTarget` + Compose app on the same stores, Material 3 | Feature parity |
@@ -295,5 +292,5 @@ The backend (M1) and shared core (M2) are independent and can be built in parall
 
 ## 12. Open items
 
-- ~~Spring Data JDBC vs JPA~~: decided on **Spring Data JDBC**. ~~Custom poster pipeline vs Kingfisher~~: decided on **custom**. JDK 25 for the backend.
+- ~~Spring Data JDBC vs JPA~~: decided on **Spring Data JDBC**. ~~Custom poster loader vs Kingfisher~~: decided on **custom**. JDK 25 for the backend.
 - Confirm the designs (Documentation/Design/) before M4.

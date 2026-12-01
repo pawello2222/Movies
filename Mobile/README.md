@@ -107,18 +107,22 @@ xcrun swift-format lint -r Movies MoviesTests                # formatting, confi
 
 ### Snapshot tests
 
-`MoviesTests/Snapshots` renders every screen state from the shared `PreviewFixtures` (also used by Android) with
+`MoviesTests/Snapshots` renders every screen state with
 [swift-snapshot-testing](https://github.com/pointfreeco/swift-snapshot-testing), a test-only dependency:
 - every list, details and favorites state in light and dark mode
 - the five screens whose layout changes most with text size, also at an accessibility text size
 
-The posters are deterministic gradients, and the test scheme pins the `en_US` locale. The reference images are in
-[`iosApp/SnapshotReferences`](iosApp/SnapshotReferences), at 2x and about 14 MB.
+The states come from the shared `PreviewFixtures`, built from **real demo data**: 10 movies with posters and one
+movie's full details, recorded from TMDB through the backend into `MoviesTests/Fixtures` (about 0.5 MB). Animations are
+off while rendering, and the test scheme pins the `en_US` locale, so every run is deterministic. The reference images
+are in [`iosApp/SnapshotReferences`](iosApp/SnapshotReferences), at 2x and about 29 MB.
 
 - References depend on the simulator OS. Record and verify on **iPhone 18 Pro, iOS 27.2**; other runtimes render
-  slightly differently.
+  slightly differently. CI skips them; the manual "iOS snapshots" workflow runs them.
 - To re-record a screen, delete its PNG and run the tests twice. The first run records it (and fails); the second
   compares against it.
+- To refresh the demo data, run the backend and `python3 Scripts/record-demo-fixtures.py`, then re-record every
+  snapshot. Upcoming release dates are moved five years ahead so "Coming …" labels stay stable.
 
 | Area | What's covered |
 |---|---|
@@ -129,6 +133,12 @@ The posters are deterministic gradients, and the test scheme pins the `en_US` lo
 | Persistence & sync | In-memory SQLDelight on JVM and iOS: cache ordering and pruning, outbox push, pending deletes, rejected adds, pull merge and repair |
 | iOS | Poster cache: memory/disk hits, 1-day expiry, shared and cancelled downloads, non-image responses never cached, downsampling, expired-file sweep; formatting; accessibility summaries; error copy mapping |
 | Screens | Snapshot of every state: loading, loaded, upcoming, paging error, stale cache, empty, error, offline, limited mode, details, favorites |
+
+## Data attribution and licenses
+
+Movie data and images come from [TMDB](https://www.themoviedb.org). The required attribution ("This product uses
+the TMDB API but is not endorsed or certified by TMDB") and the open-source licenses of the libraries in the shared
+framework are in the app's page in the iOS Settings app (`Resources/Support/Settings.bundle`).
 
 ## Limitations
 

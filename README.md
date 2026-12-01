@@ -40,5 +40,5 @@ Backend/        Spring Boot service (standalone Gradle build, Dockerfile, compos
 Mobile/         Kotlin Multiplatform build: shared/ core + iosApp/ (androidApp/ later)
 Postman/        API collection and local environment
 Documentation/  PRD, architecture, implementation plan, designs
-Scripts/        Helper scripts (app icon rendering)
+Scripts/        Helper scripts (app icon rendering, demo data for snapshots)
 ```

@@ -102,8 +102,11 @@ Presentation/
   Theme/         Design tokens
   Formatting/    Shared+UI: display strings derived from shared types
   Localization/  Shared+Localization: shared enums and errors → localized strings
-Resources/       String catalog, assets
+Resources/       String catalog, assets; Support/Settings.bundle (attribution and licenses in iOS Settings)
 ```
+
+Tests live in `MoviesTests/`: unit tests next to each other, `Snapshots/` for screen snapshots and `Fixtures/` for the
+recorded demo data they render (see `Scripts/record-demo-fixtures.py`).
 
 ## Practices
 

@@ -28,7 +28,7 @@ Contrast checks (WCAG AA): `secondaryLabel` 5.2:1 on light background, 8:1 on da
 Materials:
 - Floating chrome uses glass: `.glassEffect()` on iOS 26, `.regularMaterial` on iOS 18–25. This covers the tab bar, the heart buttons on posters, the toolbar buttons on details, the offline capsule and the Limited chip.
 - Scroll-edge fade: content fades into `background` under the floating tab bar on iOS 26 (the system scroll edge effect). iOS 18–25 uses the standard material tab bar, which needs no fade.
-- Category bar: on iOS 26 it joins the navigation bar's scroll edge effect (`safeAreaBar`); on iOS 18–25 it uses the same `.bar` material as the navigation bar.
+- Category filter: sits at the top of the list and scrolls away with it, so content never slides underneath. Content fades softly into the navigation bar on iOS 26+ (`scrollEdgeEffectStyle(.soft)`).
 
 ## Typography (SF Pro, Dynamic Type)
 

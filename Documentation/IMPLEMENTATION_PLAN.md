@@ -304,3 +304,34 @@ The backend (M1) and shared core (M2) are independent and can be built in parall
 
 - ~~Spring Data JDBC vs JPA~~: decided on **Spring Data JDBC**. ~~Custom poster loader vs Kingfisher~~: decided on **custom**. JDK 25 for the backend.
 - Confirm the designs (Documentation/Design/) before M4.
+
+## 13. Backlog
+
+Improvements found in the architecture audit (2026-12-01) and not yet done. None blocks a requirement; each is a
+polish or robustness item.
+
+**Shared module**
+- **One "today" for release status.** Release status is computed when a screen's data changes, and only the movie list
+  re-checks it on returning to the app. Favorites and details can show a movie as unreleased after its release date
+  until their data changes. Provide a single date stream from the injected clock (ticking at midnight and on
+  foreground) that every store combines with its data.
+
+**iOS app**
+- **Trailer failures.** The player loads a local HTML wrapper, so the web view always reports success. Use the YouTube
+  IFrame API's `onReady` / `onError` events through a script message handler, plus a timeout, so the "Couldn't play
+  the trailer" fallback appears when offline or when embedding is blocked. Present the sheet with `.sheet(item:)` and
+  show "Open in YouTube" once.
+- **Screen / content split.** Add `FavoritesContent` and let `MovieDetailsContent` take the whole state, so snapshot
+  tests render the real content views instead of copies. Then add snapshots for details unavailable, details offline
+  and the full-screen details loading state.
+- **Details screen.** An inline navigation title (for the bar after scrolling and for VoiceOver), a calm offline note
+  instead of the error card when the extras fail offline, and copy that names what is missing ("Trailer and extras
+  unavailable").
+- **Layout.** An adaptive grid so landscape isn't two oversized columns; compact rows (thumbnail and text) at
+  accessibility text sizes instead of one full-width poster per screen; a category control that scales with Dynamic
+  Type.
+- **Paging trigger.** Replace the per-card `onAppear` on the last cards with a single footer sentinel.
+- **Poster loader.** Move disk reads and writes off the actor so they don't serialise loads, and let only the
+  downloading task write the file.
+- **Tests.** Unit tests for `ObservableStore` (start, refresh completion, close on release), and a check that every
+  string catalog key is used.

@@ -7,12 +7,14 @@ import UIKit
 @testable import Movies
 
 /// The appearance matrix every screen is recorded in.
-enum SnapshotVariant: String, CaseIterable, CustomTestStringConvertible {
+nonisolated enum SnapshotVariant: String, CaseIterable, CustomTestStringConvertible {
     case light
     case dark
     case largeText
 
     var testDescription: String { rawValue }
+
+    static let colorSchemes: [SnapshotVariant] = [.light, .dark]
 
     private static func traits(
         style: UIUserInterfaceStyle,
@@ -33,8 +35,9 @@ enum SnapshotVariant: String, CaseIterable, CustomTestStringConvertible {
     }
 }
 
-/// Records `view` full-screen on an iPhone-sized canvas, after animations settle. References live next to the
-/// test file in `__Snapshots__`; reference images depend on the simulator OS (CI pins the same device and OS).
+/// Records `view` full-screen on an iPhone-sized canvas, after animations settle. References live in
+/// `Mobile/iosApp/SnapshotReferences`, outside the test target so they are never copied into the test bundle.
+/// Reference images depend on the simulator OS: record and verify on the same device and OS.
 @MainActor
 func assertScreenSnapshot(
     _ view: some View,
@@ -51,16 +54,38 @@ func assertScreenSnapshot(
             view
             .environment(\.posterOverride, PosterOverride(image: SnapshotPosters.image(for:)))
     )
-    assertSnapshot(
+    let failure = verifySnapshot(
         of: host,
         as: .screen(traits: variant.traits),
         named: "\(name)-\(variant.rawValue)",
+        snapshotDirectory: snapshotReferenceDirectory(for: filePath),
         fileID: fileID,
         file: filePath,
         testName: "screen",
         line: line,
         column: column
     )
+    if let failure {
+        Issue.record(
+            Comment(rawValue: failure),
+            sourceLocation: SourceLocation(
+                fileID: String(describing: fileID),
+                filePath: String(describing: filePath),
+                line: Int(line),
+                column: Int(column)
+            )
+        )
+    }
+}
+
+/// `Mobile/iosApp/SnapshotReferences`, resolved from this file's location (`MoviesTests/Snapshots/…`).
+private func snapshotReferenceDirectory(for filePath: StaticString) -> String {
+    URL(filePath: String(describing: filePath))
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appending(path: "SnapshotReferences", directoryHint: .isDirectory)
+        .path()
 }
 
 extension Snapshotting where Value == UIViewController, Format == UIImage {

@@ -28,16 +28,6 @@
 		A10000000000000000000034 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		A100000000000000000000A3 /* Exceptions for "MoviesTests" folder in "MoviesTests" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				__Snapshots__,
-			);
-			target = A10000000000000000000011 /* MoviesTests */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000040 /* Movies */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -46,9 +36,6 @@
 		};
 		A10000000000000000000041 /* MoviesTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				A100000000000000000000A3 /* Exceptions for "MoviesTests" folder in "MoviesTests" target */,
-			);
 			path = MoviesTests;
 			sourceTree = "<group>";
 		};

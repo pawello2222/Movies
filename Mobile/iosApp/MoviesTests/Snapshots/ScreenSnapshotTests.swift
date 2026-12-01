@@ -5,7 +5,8 @@ import Testing
 
 @testable import Movies
 
-/// Every screen state from the shared `PreviewFixtures`, in light, dark and accessibility text size.
+/// Every screen state from the shared `PreviewFixtures` in light and dark; the five screens whose layout changes most
+/// with text size are also recorded at an accessibility text size (kept to those to limit reference image size).
 /// Run once with missing references to record them; later runs compare.
 @MainActor
 @Suite(.serialized, .snapshots(record: .missing))
@@ -14,7 +15,7 @@ struct ScreenSnapshotTests {
 
     // MARK: - Movie list
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListLoading(_ variant: SnapshotVariant) {
         assertScreenSnapshot(ListScreen(state: fixtures.listLoading()), named: "list-loading", variant: variant)
     }
@@ -28,12 +29,12 @@ struct ScreenSnapshotTests {
         )
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListUpcoming(_ variant: SnapshotVariant) {
         assertScreenSnapshot(ListScreen(state: fixtures.listUpcoming()), named: "list-upcoming", variant: variant)
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListPagingError(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             ListScreen(state: fixtures.listNextPageFailed(), scrolledToBottom: true),
@@ -42,7 +43,7 @@ struct ScreenSnapshotTests {
         )
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListCachedContent(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             ListScreen(state: fixtures.listShowingCachedContent()),
@@ -69,7 +70,7 @@ struct ScreenSnapshotTests {
         )
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListOfflineNothingCached(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             ListScreen(state: fixtures.listFailed(error: DataErrorNetwork.shared), health: .offline),
@@ -78,7 +79,7 @@ struct ScreenSnapshotTests {
         )
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListOfflineWithCache(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             ListScreen(state: fixtures.listShowingCachedContent(), health: .offline),
@@ -87,7 +88,7 @@ struct ScreenSnapshotTests {
         )
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListLimitedMode(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             ListScreen(state: fixtures.listLoaded(category: .nowPlaying), health: .limited),
@@ -98,7 +99,7 @@ struct ScreenSnapshotTests {
 
     // MARK: - Details
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func detailsLoading(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             DetailsScreen(state: fixtures.detailsLoading()),
@@ -112,7 +113,7 @@ struct ScreenSnapshotTests {
         assertScreenSnapshot(DetailsScreen(state: fixtures.detailsLoaded()), named: "details-loaded", variant: variant)
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func detailsFailed(_ variant: SnapshotVariant) {
         assertScreenSnapshot(DetailsScreen(state: fixtures.detailsFailed()), named: "details-failed", variant: variant)
     }
@@ -128,7 +129,7 @@ struct ScreenSnapshotTests {
         )
     }
 
-    @Test(arguments: SnapshotVariant.allCases)
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func favoritesEmpty(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             FavoritesScreenFixture(state: fixtures.favoritesEmpty()),

@@ -1,0 +1,10 @@
+CREATE TABLE app_meta (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+selectValue:
+SELECT value FROM app_meta WHERE key = ?;
+
+insertIfAbsent:
+INSERT OR IGNORE INTO app_meta(key, value) VALUES (?, ?);

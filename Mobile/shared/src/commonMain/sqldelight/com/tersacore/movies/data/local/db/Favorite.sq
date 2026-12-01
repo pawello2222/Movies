@@ -1,0 +1,39 @@
+-- Favorites are local-first. sync_state: 'synced' | 'pending_add' | 'pending_delete' | 'local_only'
+-- ('local_only' = the backend rejected it permanently; kept on device, never re-sent).
+CREATE TABLE favorite (
+    movie_id INTEGER NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    overview TEXT NOT NULL,
+    release_date TEXT,
+    vote_average REAL NOT NULL,
+    vote_count INTEGER NOT NULL,
+    poster_url TEXT,
+    backdrop_url TEXT,
+    added_at INTEGER NOT NULL,
+    sync_state TEXT NOT NULL
+);
+
+selectVisible:
+SELECT * FROM favorite WHERE sync_state != 'pending_delete' ORDER BY added_at DESC;
+
+selectVisibleIds:
+SELECT movie_id FROM favorite WHERE sync_state != 'pending_delete';
+
+selectById:
+SELECT * FROM favorite WHERE movie_id = ?;
+
+selectAll:
+SELECT * FROM favorite;
+
+selectPending:
+SELECT * FROM favorite WHERE sync_state IN ('pending_add', 'pending_delete');
+
+upsert:
+INSERT OR REPLACE INTO favorite(movie_id, title, overview, release_date, vote_average, vote_count, poster_url, backdrop_url, added_at, sync_state)
+VALUES ?;
+
+updateSyncState:
+UPDATE favorite SET sync_state = ? WHERE movie_id = ?;
+
+delete:
+DELETE FROM favorite WHERE movie_id = ?;

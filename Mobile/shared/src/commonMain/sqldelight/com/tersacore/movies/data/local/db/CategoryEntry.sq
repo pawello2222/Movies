@@ -1,0 +1,36 @@
+-- The cached order of movies per category; a movie appears at most once per category.
+CREATE TABLE category_entry (
+    category TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    movie_id INTEGER NOT NULL,
+    PRIMARY KEY (category, position),
+    UNIQUE (category, movie_id)
+);
+
+CREATE TABLE category_state (
+    category TEXT NOT NULL PRIMARY KEY,
+    last_page INTEGER NOT NULL,
+    total_pages INTEGER NOT NULL,
+    fetched_at INTEGER NOT NULL
+);
+
+insertEntry:
+INSERT OR IGNORE INTO category_entry(category, position, movie_id) VALUES (?, ?, ?);
+
+maxPosition:
+SELECT MAX(position) AS max_position FROM category_entry WHERE category = ?;
+
+clearCategory:
+DELETE FROM category_entry WHERE category = ?;
+
+moviesForCategory:
+SELECT cached_movie.* FROM category_entry
+JOIN cached_movie ON cached_movie.id = category_entry.movie_id
+WHERE category_entry.category = ?
+ORDER BY category_entry.position;
+
+upsertState:
+INSERT OR REPLACE INTO category_state(category, last_page, total_pages, fetched_at) VALUES (?, ?, ?, ?);
+
+selectState:
+SELECT * FROM category_state WHERE category = ?;

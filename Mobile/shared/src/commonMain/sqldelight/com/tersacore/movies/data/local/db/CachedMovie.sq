@@ -1,0 +1,21 @@
+-- Snapshot of every movie seen in a list or details response.
+CREATE TABLE cached_movie (
+    id INTEGER NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    overview TEXT NOT NULL,
+    release_date TEXT,
+    vote_average REAL NOT NULL,
+    vote_count INTEGER NOT NULL,
+    poster_url TEXT,
+    backdrop_url TEXT
+);
+
+upsert:
+INSERT OR REPLACE INTO cached_movie(id, title, overview, release_date, vote_average, vote_count, poster_url, backdrop_url)
+VALUES ?;
+
+selectById:
+SELECT * FROM cached_movie WHERE id = ?;
+
+deleteOrphans:
+DELETE FROM cached_movie WHERE id NOT IN (SELECT movie_id FROM category_entry);

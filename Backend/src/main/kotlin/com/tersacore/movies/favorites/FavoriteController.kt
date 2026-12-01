@@ -29,15 +29,20 @@ class FavoriteController(private val favoriteService: FavoriteService, private v
         favoriteService.remove(userId, movieId)
     }
 
+    /**
+     * A pending snapshot renders as an empty title and overview, no images or date and no votes, flagged by
+     * `snapshotPending`, so the DTO keeps its non-null fields.
+     */
     private fun Favorite.toDto(): FavoriteDto = FavoriteDto(
         movieId = id.movieId,
-        title = title,
-        overview = overview,
-        posterUrl = imageUrls.posterUrl(posterPath),
-        backdropUrl = imageUrls.backdropUrl(backdropPath),
-        releaseDate = releaseDate,
-        voteAverage = voteAverage,
-        voteCount = voteCount,
+        title = snapshot?.title.orEmpty(),
+        overview = snapshot?.overview.orEmpty(),
+        posterUrl = imageUrls.posterUrl(snapshot?.posterPath),
+        backdropUrl = imageUrls.backdropUrl(snapshot?.backdropPath),
+        releaseDate = snapshot?.releaseDate,
+        voteAverage = snapshot?.voteAverage ?: 0.0,
+        voteCount = snapshot?.voteCount ?: 0,
+        snapshotPending = snapshot == null,
         addedAt = createdAt,
     )
 }

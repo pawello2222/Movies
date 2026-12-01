@@ -2,8 +2,13 @@ package com.tersacore.movies.favorites
 
 import com.tersacore.movies.movies.Language
 import com.tersacore.movies.movies.MovieDetails
+import com.tersacore.movies.movies.MovieNotFoundException
 import com.tersacore.movies.movies.MovieService
 import com.tersacore.movies.movies.MovieSummary
+import com.tersacore.movies.movies.tmdb.TmdbRateLimitedException
+import com.tersacore.movies.movies.tmdb.TmdbTimeoutException
+import com.tersacore.movies.movies.tmdb.TmdbUnavailableException
+import java.net.SocketTimeoutException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -12,9 +17,13 @@ import java.util.UUID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 
@@ -35,6 +44,29 @@ class FavoriteServiceTest {
         given(repository.insert(expectedFavorite)).willReturn(expectedFavorite)
 
         assertThat(service.add(userId, 550)).isEqualTo(expectedFavorite)
+    }
+
+    @ParameterizedTest
+    @MethodSource("catalogFailures")
+    fun `adds the favorite with a pending snapshot when the catalog is unavailable`(failure: RuntimeException) {
+        val pending = expectedFavorite.copy(snapshot = null)
+        given(repository.existsById(id)).willReturn(false)
+        given(movieService.movieDetails(550, Language.DEFAULT)).willThrow(failure)
+        given(repository.insert(pending)).willReturn(pending)
+
+        assertThat(service.add(userId, 550)).isEqualTo(pending)
+    }
+
+    @Test
+    fun `rejects a movie unknown to TMDB with 404 and stores nothing`() {
+        given(repository.existsById(id)).willReturn(false)
+        given(movieService.movieDetails(550, Language.DEFAULT)).willThrow(MovieNotFoundException(550))
+
+        assertThatExceptionOfType(MovieNotFoundException::class.java)
+            .isThrownBy { service.add(userId, 550) }
+            .satisfies({ assertThat(it.statusCode).isEqualTo(HttpStatus.NOT_FOUND) })
+        verify(repository).existsById(id)
+        verifyNoMoreInteractions(repository)
     }
 
     @Test
@@ -92,13 +124,24 @@ class FavoriteServiceTest {
 
     private val expectedFavorite = Favorite(
         id = id,
-        title = "Fight Club",
-        overview = "An insomniac and a soap salesman.",
-        posterPath = "/poster.jpg",
-        backdropPath = "/backdrop.jpg",
-        releaseDate = LocalDate.of(1999, 10, 15),
-        voteAverage = 8.4,
-        voteCount = 30126,
+        snapshot = MovieSnapshot(
+            title = "Fight Club",
+            overview = "An insomniac and a soap salesman.",
+            posterPath = "/poster.jpg",
+            backdropPath = "/backdrop.jpg",
+            releaseDate = LocalDate.of(1999, 10, 15),
+            voteAverage = 8.4,
+            voteCount = 30126,
+        ),
         createdAt = Instant.parse("2026-12-01T10:15:30.123456Z"),
     )
+
+    private companion object {
+        @JvmStatic
+        fun catalogFailures() = listOf(
+            TmdbUnavailableException(),
+            TmdbRateLimitedException(retryAfter = "10"),
+            TmdbTimeoutException(SocketTimeoutException("read timed out")),
+        )
+    }
 }

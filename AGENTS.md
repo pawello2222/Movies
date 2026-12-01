@@ -10,10 +10,10 @@ This repository is self-contained: it depends on no external shared packages. Wh
 
 ## Layout
 
-- `Backend/`: Spring Boot (Kotlin), standalone Gradle build, Docker Compose with PostgreSQL.
+- `Backend/`: Spring Boot (Kotlin), standalone Gradle build, Docker Compose with PostgreSQL, Postman collection in `Backend/postman/`.
 - `Mobile/shared/`: KMP module with domain (models, use cases), data (Ktor, SQLDelight), MVI stores and the `MoviesContainer` composition root.
 - `Mobile/iosApp/`: SwiftUI app, a thin UI over the shared stores via SKIE.
-- `Postman/`, `Documentation/`.
+- `Documentation/`.
 
 ## Engineering rules
 

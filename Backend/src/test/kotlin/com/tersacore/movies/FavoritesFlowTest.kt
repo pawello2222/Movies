@@ -1,13 +1,18 @@
 package com.tersacore.movies
 
+import com.tersacore.movies.favorites.FavoriteSnapshotFiller
 import com.tersacore.movies.support.IntegrationTest
 import java.util.UUID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 
 class FavoritesFlowTest : IntegrationTest() {
+
+    @Autowired
+    private lateinit var snapshotFiller: FavoriteSnapshotFiller
 
     @Test
     fun `add, read, reject the duplicate, list, remove and reject the second removal`() {
@@ -19,6 +24,7 @@ class FavoritesFlowTest : IntegrationTest() {
             .hasHeader("Location", "http://localhost$favorites/550")
             .bodyJson()
             .extractingPath("$.title").isEqualTo("Fight Club")
+        assertThat(added).bodyJson().extractingPath("$.snapshotPending").isEqualTo(false)
 
         val location = checkNotNull(added.response.getHeader("Location"))
         val favorite = assertThat(mvc.get().uri(location)).hasStatusOk().bodyJson()
@@ -69,6 +75,46 @@ class FavoritesFlowTest : IntegrationTest() {
     }
 
     @Test
+    fun `favorites keep working while TMDB is down and get their snapshot once it is back`() {
+        val favorites = "/api/v1/users/${UUID.randomUUID()}/favorites"
+
+        try {
+            tmdb.failWith(503)
+            val added = assertThat(addFavorite(favorites, 13))
+                .hasStatus(HttpStatus.CREATED)
+                .hasHeader("Location", "http://localhost$favorites/13")
+                .bodyJson()
+            added.extractingPath("$.snapshotPending").isEqualTo(true)
+            added.extractingPath("$.title").isEqualTo("")
+            // TMDB doesn't know this id, but while it is down that can't be told yet.
+            assertThat(addFavorite(favorites, 777_777)).hasStatus(HttpStatus.CREATED)
+            assertThat(addFavorite(favorites, 13)).hasStatus(HttpStatus.CONFLICT)
+
+            val listed = assertThat(mvc.get().uri(favorites)).hasStatusOk().bodyJson()
+            listed.extractingPath("$[*].movieId").asArray().containsExactly(777_777, 13)
+            listed.extractingPath("$[*].snapshotPending").asArray().containsExactly(true, true)
+            listed.extractingPath("$[1].voteCount").isEqualTo(0)
+            listed.extractingPath("$[1].posterUrl").isNull()
+
+            assertThat(snapshotFiller.fillPendingSnapshots().failed).isEqualTo(2)
+            assertThat(mvc.get().uri("$favorites/13")).hasStatusOk().bodyJson()
+                .extractingPath("$.snapshotPending").isEqualTo(true)
+        } finally {
+            tmdb.failWith(null)
+        }
+
+        assertThat(snapshotFiller.fillPendingSnapshots().catalogUnavailable).isFalse()
+
+        val listed = assertThat(mvc.get().uri(favorites)).hasStatusOk().bodyJson()
+        listed.extractingPath("$[*].movieId").asArray().containsExactly(13)
+        listed.extractingPath("$[0].snapshotPending").isEqualTo(false)
+        listed.extractingPath("$[0].title").isEqualTo("Forrest Gump")
+        listed.extractingPath("$[0].overview").isEqualTo("Overview of Forrest Gump")
+        listed.extractingPath("$[0].voteCount").isEqualTo(100)
+        listed.extractingPath("$[0].posterUrl").isEqualTo("https://image.tmdb.org/t/p/w500/poster-13.jpg")
+    }
+
+    @Test
     fun `movie details are cached per movie and language`() {
         val requestsBefore = tmdb.requestCount("/3/movie/680")
 
@@ -90,7 +136,7 @@ class FavoritesFlowTest : IntegrationTest() {
             assertThat(mvc.get().uri("/api/v1/movies?category=upcoming&page=3&language=$language"))
                 .hasStatusOk()
                 .bodyJson()
-                .extractingPath("$.results[*].id").asArray().containsExactlyInAnyOrder(550, 680)
+                .extractingPath("$.results[*].id").asArray().containsExactlyInAnyOrder(550, 680, 13)
         }
 
         assertThat(tmdb.requestCount("/3/movie/upcoming") - requestsBefore).isEqualTo(1)

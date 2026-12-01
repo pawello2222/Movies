@@ -37,7 +37,12 @@ class FavoriteControllerTest(@Autowired private val mvc: MockMvcTester) {
     @Test
     fun `lists favorites in service order`() {
         given(favoriteService.favorites(userId)).willReturn(
-            listOf(favorite(680, Instant.parse("2026-12-02T00:00:00Z")), favorite(550).copy(posterPath = null)),
+            listOf(
+                favorite(680, Instant.parse("2026-12-02T00:00:00Z")),
+                favorite(550).withSnapshot {
+                    copy(posterPath = null)
+                },
+            ),
         )
 
         val result = assertThat(mvc.get().uri(favorites)).hasStatusOk().bodyJson()
@@ -46,6 +51,36 @@ class FavoriteControllerTest(@Autowired private val mvc: MockMvcTester) {
         result.extractingPath("$[0].posterUrl").isEqualTo("https://image.tmdb.org/t/p/w500/poster-680.jpg")
         result.extractingPath("$[0].addedAt").isEqualTo("2026-12-02T00:00:00Z")
         result.extractingPath("$[1].posterUrl").isNull()
+        result.extractingPath("$[*].snapshotPending").asArray().containsExactly(false, false)
+    }
+
+    @Test
+    fun `renders a pending snapshot with placeholders instead of nulls`() {
+        given(favoriteService.favorites(userId)).willReturn(listOf(favorite(550).copy(snapshot = null)))
+
+        val result = assertThat(mvc.get().uri(favorites)).hasStatusOk().bodyJson()
+
+        result.extractingPath("$[0].movieId").isEqualTo(550)
+        result.extractingPath("$[0].snapshotPending").isEqualTo(true)
+        result.extractingPath("$[0].title").isEqualTo("")
+        result.extractingPath("$[0].overview").isEqualTo("")
+        result.extractingPath("$[0].voteAverage").isEqualTo(0.0)
+        result.extractingPath("$[0].voteCount").isEqualTo(0)
+        result.extractingPath("$[0].posterUrl").isNull()
+        result.extractingPath("$[0].backdropUrl").isNull()
+        result.extractingPath("$[0].releaseDate").isNull()
+        result.extractingPath("$[0].addedAt").isEqualTo("2026-12-01T00:00:00Z")
+    }
+
+    @Test
+    fun `adds a favorite with a pending snapshot`() {
+        given(favoriteService.add(userId, 550)).willReturn(favorite(550).copy(snapshot = null))
+
+        assertThat(add("""{"movieId":550}"""))
+            .hasStatus(HttpStatus.CREATED)
+            .hasHeader("Location", "http://localhost$favorites/550")
+            .bodyJson()
+            .extractingPath("$.snapshotPending").isEqualTo(true)
     }
 
     @Test
@@ -76,11 +111,16 @@ class FavoriteControllerTest(@Autowired private val mvc: MockMvcTester) {
         result.extractingPath("$.voteAverage").isEqualTo(8.4)
         result.extractingPath("$.voteCount").isEqualTo(1234)
         result.extractingPath("$.backdropUrl").isEqualTo("https://image.tmdb.org/t/p/w1280/backdrop-550.jpg")
+        result.extractingPath("$.snapshotPending").isEqualTo(false)
     }
 
     @Test
     fun `reads a favorite with every snapshot field`() {
-        given(favoriteService.favorite(userId, 550)).willReturn(favorite(550).copy(backdropPath = null))
+        given(favoriteService.favorite(userId, 550)).willReturn(
+            favorite(550).withSnapshot {
+                copy(backdropPath = null)
+            },
+        )
 
         val result = assertThat(mvc.get().uri("$favorites/550")).hasStatusOk().bodyJson()
 
@@ -206,13 +246,17 @@ class FavoriteControllerTest(@Autowired private val mvc: MockMvcTester) {
 
     private fun favorite(movieId: Int, createdAt: Instant = Instant.parse("2026-12-01T00:00:00Z")) = Favorite(
         id = FavoriteId(userId, movieId),
-        title = "Movie $movieId",
-        overview = "Overview of movie $movieId",
-        posterPath = "/poster-$movieId.jpg",
-        backdropPath = "/backdrop-$movieId.jpg",
-        releaseDate = LocalDate.of(1999, 10, 15),
-        voteAverage = 8.4,
-        voteCount = 1234,
+        snapshot = MovieSnapshot(
+            title = "Movie $movieId",
+            overview = "Overview of movie $movieId",
+            posterPath = "/poster-$movieId.jpg",
+            backdropPath = "/backdrop-$movieId.jpg",
+            releaseDate = LocalDate.of(1999, 10, 15),
+            voteAverage = 8.4,
+            voteCount = 1234,
+        ),
         createdAt = createdAt,
     )
+
+    private fun Favorite.withSnapshot(change: MovieSnapshot.() -> MovieSnapshot) = copy(snapshot = snapshot?.change())
 }

@@ -1,13 +1,13 @@
 package com.tersacore.movies.movies.tmdb
 
+import com.tersacore.movies.movies.MovieCatalogUnavailableException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
-import org.springframework.web.ErrorResponseException
 
 /** TMDB failed or answered with an unexpected status, including 401 for a bad key (502). */
 class TmdbUnavailableException(cause: Throwable? = null) :
-    ErrorResponseException(
+    MovieCatalogUnavailableException(
         HttpStatus.BAD_GATEWAY,
         ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "The movie catalog (TMDB) is currently unavailable."),
         cause,
@@ -18,7 +18,7 @@ class TmdbUnavailableException(cause: Throwable? = null) :
  * to the client when present.
  */
 class TmdbRateLimitedException(val retryAfter: String?) :
-    ErrorResponseException(
+    MovieCatalogUnavailableException(
         HttpStatus.SERVICE_UNAVAILABLE,
         ProblemDetail.forStatusAndDetail(
             HttpStatus.SERVICE_UNAVAILABLE,
@@ -33,7 +33,7 @@ class TmdbRateLimitedException(val retryAfter: String?) :
 
 /** TMDB didn't answer within the configured timeouts (504). */
 class TmdbTimeoutException(cause: Throwable) :
-    ErrorResponseException(
+    MovieCatalogUnavailableException(
         HttpStatus.GATEWAY_TIMEOUT,
         ProblemDetail.forStatusAndDetail(
             HttpStatus.GATEWAY_TIMEOUT,

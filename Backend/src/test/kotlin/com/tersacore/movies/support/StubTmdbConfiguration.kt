@@ -9,7 +9,10 @@ import org.springframework.test.context.DynamicPropertyRegistrar
 class StubTmdbConfiguration {
 
     @Bean
-    fun stubTmdbServer(): StubTmdbServer = StubTmdbServer(mapOf(550 to "Fight Club", 680 to "Pulp Fiction"))
+    fun stubTmdbServer(): StubTmdbServer = StubTmdbServer(
+        // 13 is only looked up by the TMDB outage test, so it is never cached before TMDB fails.
+        mapOf(550 to "Fight Club", 680 to "Pulp Fiction", 13 to "Forrest Gump"),
+    )
 
     @Bean
     fun stubTmdbProperties(server: StubTmdbServer): DynamicPropertyRegistrar =

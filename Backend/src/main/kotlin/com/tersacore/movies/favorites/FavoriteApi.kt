@@ -63,7 +63,10 @@ interface FavoriteApi {
     @Operation(
         summary = "Add a favorite",
         description = "Adds a movie to the user's favorites, storing a snapshot of its title, overview, images, " +
-            "release date and rating. Adding a movie twice is answered with 409, which clients can treat as success.",
+            "release date and rating. Adding a movie twice is answered with 409, which clients can treat as success. " +
+            "Adding doesn't depend on TMDB being up: when TMDB is unavailable the movie is still added, with " +
+            "`snapshotPending: true`, and its details are filled in later. If TMDB then doesn't know the movie, " +
+            "the favorite is removed.",
     )
     @ApiResponse(
         responseCode = "201",
@@ -79,9 +82,6 @@ interface FavoriteApi {
     @ApiResponse(responseCode = "400", ref = OpenApiConfig.BAD_REQUEST)
     @ApiResponse(responseCode = "404", ref = OpenApiConfig.MOVIE_NOT_FOUND)
     @ApiResponse(responseCode = "409", ref = OpenApiConfig.FAVORITE_CONFLICT)
-    @ApiResponse(responseCode = "502", ref = OpenApiConfig.BAD_GATEWAY)
-    @ApiResponse(responseCode = "503", ref = OpenApiConfig.SERVICE_UNAVAILABLE)
-    @ApiResponse(responseCode = "504", ref = OpenApiConfig.GATEWAY_TIMEOUT)
     @PostMapping
     fun addFavorite(
         @Parameter(description = USER_ID_DESCRIPTION, example = USER_ID_EXAMPLE)

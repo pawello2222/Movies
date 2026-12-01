@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Movies API",
-    "description": "Exercises the Movies backend (`/api/v1`). Start the backend with `docker compose up --build` in `Backend/`, then run the collection. `baseUrl` defaults to `http://localhost:8080`; the **Movies (local)** environment sets the same value and can be changed to point elsewhere. Each run uses a fresh anonymous `userId` unless one is already set.\n\nThese requests call TMDB, so the backend needs a valid `TMDB_API_KEY`: *List now playing movies*, *Get details of the first movie*, *Add the movie to favorites* (it looks the movie up, usually from the cache), *Unknown movie is 404*, and the pre-request script of *Duplicate favorite is 409* (it adds movie 550). All other requests only use the database or fail validation first.",
+    "description": "Exercises the Movies backend (`/api/v1`). Start the backend with `docker compose up --build` in `Backend/`, then run the collection. `baseUrl` defaults to `http://localhost:8080`; the **Movies (local)** environment sets the same value and can be changed to point elsewhere. Each run uses a fresh anonymous `userId` unless one is already set.\n\nThese requests call TMDB, so the backend needs a valid `TMDB_API_KEY`: *List now playing movies*, *Get details of the first movie*, *Add the movie to favorites* (it looks the movie up, usually from the cache; with TMDB unavailable it still succeeds, but with a pending snapshot) and *Unknown movie is 404*. Adding a favorite never fails because of TMDB. All other requests only use the database or fail validation first.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -195,10 +195,11 @@
                   "",
                   "pm.test(\"Body is the favorite with its snapshot\", () => {",
                   "    const favorite = pm.response.json();",
-                  "    pm.expect(favorite).to.have.all.keys(\"movieId\", \"title\", \"overview\", \"posterUrl\", \"backdropUrl\", \"releaseDate\", \"voteAverage\", \"voteCount\", \"addedAt\");",
+                  "    pm.expect(favorite).to.have.all.keys(\"movieId\", \"title\", \"overview\", \"posterUrl\", \"backdropUrl\", \"releaseDate\", \"voteAverage\", \"voteCount\", \"snapshotPending\", \"addedAt\");",
                   "    pm.expect(favorite.movieId).to.eql(movieId);",
                   "    pm.expect(favorite.overview).to.be.a(\"string\");",
                   "    pm.expect(favorite.voteCount).to.be.a(\"number\");",
+                  "    pm.expect(favorite.snapshotPending, \"details are pending only while TMDB is unavailable\").to.be.false;",
                   "    pm.expect(new Date(favorite.addedAt).toString()).to.not.eql(\"Invalid Date\");",
                   "});"
                 ]
@@ -239,7 +240,7 @@
                 }
               }
             },
-            "description": "Looks the movie up in the (cached) catalog, so it may call TMDB."
+            "description": "Looks the movie up in the (cached) catalog, so it may call TMDB. If TMDB is unavailable the movie is still added, with `snapshotPending: true` and placeholder details that the server fills in later (the snapshot check of this request then fails)."
           },
           "response": []
         },
@@ -255,7 +256,7 @@
                   "",
                   "pm.test(\"Returns the favorite that was just added\", () => {",
                   "    const favorite = pm.response.json();",
-                  "    pm.expect(favorite).to.have.all.keys(\"movieId\", \"title\", \"overview\", \"posterUrl\", \"backdropUrl\", \"releaseDate\", \"voteAverage\", \"voteCount\", \"addedAt\");",
+                  "    pm.expect(favorite).to.have.all.keys(\"movieId\", \"title\", \"overview\", \"posterUrl\", \"backdropUrl\", \"releaseDate\", \"voteAverage\", \"voteCount\", \"snapshotPending\", \"addedAt\");",
                   "    pm.expect(favorite.movieId).to.eql(Number(pm.variables.get(\"movieId\")));",
                   "});"
                 ]
@@ -295,7 +296,7 @@
                   "pm.test(\"The new favorite is listed first (newest first)\", () => {",
                   "    pm.expect(favorites).to.be.an(\"array\").that.is.not.empty;",
                   "    pm.expect(favorites[0].movieId).to.eql(Number(pm.variables.get(\"movieId\")));",
-                  "    pm.expect(favorites[0]).to.have.all.keys(\"movieId\", \"title\", \"overview\", \"posterUrl\", \"backdropUrl\", \"releaseDate\", \"voteAverage\", \"voteCount\", \"addedAt\");",
+                  "    pm.expect(favorites[0]).to.have.all.keys(\"movieId\", \"title\", \"overview\", \"posterUrl\", \"backdropUrl\", \"releaseDate\", \"voteAverage\", \"voteCount\", \"snapshotPending\", \"addedAt\");",
                   "});"
                 ]
               }
@@ -571,7 +572,7 @@
                 }
               }
             },
-            "description": "The pre-request script adds movie 550 first, which calls TMDB, so it needs a valid key on the server (with an invalid key both calls answer 502). The duplicate itself is rejected before any TMDB call."
+            "description": "The pre-request script adds movie 550 first, which looks it up on TMDB. That add succeeds even with an invalid key or TMDB down (the favorite then has a pending snapshot), so this request is 409 either way. The duplicate itself is rejected before any TMDB call."
           },
           "response": []
         },

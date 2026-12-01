@@ -27,13 +27,21 @@ data class AddFavoriteRequest(
         get() = checkNotNull(movieId) { "movieId is validated as @NotNull before use" }
 }
 
-@Schema(description = "A favorite movie, with the movie details captured when it was added.")
+@Schema(
+    description = "A favorite movie, with the movie details captured when it was added. A favorite added while TMDB " +
+        "was unavailable has `snapshotPending: true` until the server fills the details in (usually within minutes): " +
+        "until then `title` and `overview` are empty, `voteAverage` and `voteCount` are 0, and the images and " +
+        "release date are null.",
+)
 data class FavoriteDto(
     @Schema(description = MovieFieldDocs.MOVIE_ID, example = MovieFieldDocs.MOVIE_ID_EXAMPLE)
     val movieId: Int,
-    @Schema(example = MovieFieldDocs.TITLE_EXAMPLE)
+    @Schema(description = "Title; empty while `snapshotPending`.", example = MovieFieldDocs.TITLE_EXAMPLE)
     val title: String,
-    @Schema(description = MovieFieldDocs.OVERVIEW, example = MovieFieldDocs.OVERVIEW_EXAMPLE)
+    @Schema(
+        description = MovieFieldDocs.OVERVIEW + " Empty while `snapshotPending`.",
+        example = MovieFieldDocs.OVERVIEW_EXAMPLE,
+    )
     val overview: String,
     @Schema(
         description = MovieFieldDocs.POSTER_URL,
@@ -59,6 +67,12 @@ data class FavoriteDto(
     val voteAverage: Double,
     @Schema(description = MovieFieldDocs.VOTE_COUNT, example = MovieFieldDocs.VOTE_COUNT_EXAMPLE)
     val voteCount: Int,
+    @Schema(
+        description = "Whether the movie details are still pending because TMDB was unavailable when the movie was " +
+            "added. The other fields then hold placeholders; read the favorite again later for the details.",
+        example = "false",
+    )
+    val snapshotPending: Boolean,
     @Schema(description = "When the movie was added.", example = "2026-12-01T10:15:30.123456Z")
     val addedAt: Instant,
 )

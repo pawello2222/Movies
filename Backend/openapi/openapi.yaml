@@ -173,7 +173,10 @@ paths:
     post:
       description: "Adds a movie to the user's favorites, storing a snapshot of its\
         \ title, overview, images, release date and rating. Adding a movie twice is\
-        \ answered with 409, which clients can treat as success."
+        \ answered with 409, which clients can treat as success. Adding doesn't depend\
+        \ on TMDB being up: when TMDB is unavailable the movie is still added, with\
+        \ `snapshotPending: true`, and its details are filled in later. If TMDB then\
+        \ doesn't know the movie, the favorite is removed."
       operationId: addFavorite
       parameters:
       - description: Anonymous user id (a UUID the app creates on first launch).
@@ -216,12 +219,6 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "500":
           $ref: "#/components/responses/InternalServerError"
-        "502":
-          $ref: "#/components/responses/BadGateway"
-        "503":
-          $ref: "#/components/responses/ServiceUnavailable"
-        "504":
-          $ref: "#/components/responses/GatewayTimeout"
       summary: Add a favorite
       tags:
       - Favorites
@@ -483,7 +480,10 @@ components:
     FavoriteDto:
       type: object
       description: "A favorite movie, with the movie details captured when it was\
-        \ added."
+        \ added. A favorite added while TMDB was unavailable has `snapshotPending:\
+        \ true` until the server fills the details in (usually within minutes): until\
+        \ then `title` and `overview` are empty, `voteAverage` and `voteCount` are\
+        \ 0, and the images and release date are null."
       properties:
         addedAt:
           type: string
@@ -504,7 +504,7 @@ components:
           example: 550
         overview:
           type: string
-          description: Plot summary; empty when TMDB has none.
+          description: Plot summary; empty when TMDB has none. Empty while `snapshotPending`.
           example: A ticking-time-bomb insomniac and a slippery soap salesman…
         posterUrl:
           type:
@@ -520,8 +520,15 @@ components:
           format: date
           description: "Release date, or null when unknown."
           example: 1999-10-15
+        snapshotPending:
+          type: boolean
+          description: Whether the movie details are still pending because TMDB was
+            unavailable when the movie was added. The other fields then hold placeholders;
+            read the favorite again later for the details.
+          example: false
         title:
           type: string
+          description: Title; empty while `snapshotPending`.
           example: Fight Club
         voteAverage:
           type: number
@@ -540,6 +547,7 @@ components:
       - overview
       - posterUrl
       - releaseDate
+      - snapshotPending
       - title
       - voteAverage
       - voteCount

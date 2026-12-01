@@ -43,6 +43,11 @@ movies:
     unknown-movies:
       ttl: 10m
       maximum-size: 10000
+  favorites:
+    # Favorites added while TMDB was unavailable get their movie snapshot filled in by a background job.
+    snapshot-fill:
+      interval: 1m
+      batch-size: 100
 
 springdoc:
   # The docs are part of this service's public surface, so they stay on in every environment.

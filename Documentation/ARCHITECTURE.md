@@ -9,13 +9,13 @@ flowchart TB
   subgraph iOS["iOS app (SwiftUI)"]
     Views["Screens & components<br/>MovieList · MovieDetails · Favorites"]
     VM["ViewModels<br/>(ObservableStore bridge)"]
-    Poster["PosterImageLoader<br/>memory + disk, 1-day TTL"]
+    Poster["PosterImageLoader<br/>memory + disk, 1-day revalidation"]
     Net["NetworkMonitor<br/>(NWPathMonitor)"]
   end
 
   subgraph Shared["Shared KMP module (Kotlin)"]
     Stores["MVI stores<br/>state · intents · pure reducers"]
-    UseCases["Use cases<br/>LoadMovieListing · ToggleFavorite · ObserveAppHealth …"]
+    UseCases["Use cases<br/>ObserveMovieListing · RefreshMovieListing · ToggleFavorite · ObserveAppHealth …"]
     Repos["Repositories<br/>OfflineFirstMovieRepository<br/>LocalFirstFavoritesRepository"]
     Local["Local data sources<br/>(SQLDelight)"]
     Failover["FailoverMovieRemoteDataSource<br/>+ BackendCircuitBreaker"]
@@ -36,7 +36,7 @@ flowchart TB
   Views -- intents --> VM --> Stores
   Stores -- StateFlow → AsyncSequence (SKIE) --> VM -- state --> Views
   Views --> Poster --> CDN
-  Net -- connectivity --> Stores
+  Net -- connectivity --> UseCases
   Stores --> UseCases --> Repos
   Repos --> Local --> DB
   Repos --> Failover
@@ -54,9 +54,9 @@ flowchart TB
 |---|---|---|---|
 | UI | `Mobile/iosApp` | Shared presentation | SwiftUI screens, content views and the design system. Views render state and send intents; they hold no logic |
 | Presentation | `shared/presentation` | Domain use cases | MVI stores: immutable `State`, sealed `Intent`, internal `Mutation`, and a pure reducer |
-| Domain | `shared/domain` | nothing | Models, `DataError`, repository interfaces, and use cases holding the business rules (cache freshness, app health, favorites) |
+| Domain | `shared/domain` | nothing | Models, `DataError`, repository interfaces, service ports (`Clock`, `ConnectivityMonitor`, `ErrorReporter`), and use cases holding the business rules (cache freshness, add-or-remove on toggle, app health, "Check Again") |
 | Data | `shared/data` | Domain | Remote data sources (Ktor) with failover and a circuit breaker, local data sources (SQLDelight), repositories composing them, favorites sync |
-| Platform | `shared/platform`, `iosApp/Data` | Domain | Configuration, clock and connectivity, implemented by the host app and pushed into the container |
+| Platform | `shared/platform`, `iosApp/Data`, `iosApp/App` | Domain | Configuration and the implementations of the domain's service ports (system clock, connectivity, an `os.Logger` error reporter), provided by the host app to the container |
 
 `MoviesContainer` is the shared composition root and uses constructor injection only. The iOS `DIContainer` builds it
 once at launch, together with the iOS services (`PosterImageLoader`, `NetworkMonitor`). Each screen asks the container
@@ -79,45 +79,51 @@ Reducers are pure functions and are tested without coroutines. Stores own a `Sto
 
 ## Loading the movie list
 
+The list renders what the database holds. The store observes the cached listing of the selected category and only
+asks the network to fill or refresh the cache; it never stitches network pages into its own state.
+
 ```mermaid
 sequenceDiagram
   participant V as MovieListContent
   participant S as MovieListStore
-  participant U as LoadMovieListingUseCase
-  participant R as MovieRepository
+  participant U as Use cases
   participant DB as SQLDelight
   participant F as Failover
   participant B as Backend
   participant T as TMDB
 
   V->>S: SelectCategory(upcoming)
-  S->>U: invoke(upcoming)
-  U->>R: cachedListing(upcoming)
-  R->>DB: pages + fetched_at
-  DB-->>U: cached movies (if any)
-  U-->>S: Cached(listing, isStale)
-  S-->>V: items shown at once (status Refreshing if stale)
-  alt cache is fresh (< 1 h)
+  S->>U: ObserveMovieListing(upcoming)
+  U->>DB: listing flow (pages + fetched_at, one transaction)
+  DB-->>S: cached listing (if any) → items shown at once
+  S->>U: CheckListingFreshness(listing)
+  alt fresh (< 1 h)
     S-->>V: Idle, no network call
   else stale or missing
-    U->>R: fetchPage(upcoming, 1)
-    R->>F: moviePage
-    F->>B: GET /api/v1/movies?category=upcoming&page=1
+    S-->>V: Refreshing (or Loading when empty)
+    S->>U: RefreshMovieListing(upcoming)
+    U->>F: pages 1…N (N = pages already loaded, max 4 in flight)
+    F->>B: GET /api/v1/movies?category=upcoming&page=…
     alt backend healthy
       B-->>F: MoviePageDto
     else network error / timeout / 5xx
       F->>F: open circuit (30 s, doubling, max 5 min) → AppHealth.LIMITED
-      F->>T: GET /3/movie/upcoming?page=1
+      F->>T: GET /3/movie/upcoming?page=…
       T-->>F: TMDB page
     end
-    F-->>R: MoviePage
-    R->>DB: replace category cache
-    R-->>U: page
-    U-->>S: Fetched(page)
-    S-->>V: Idle with fresh items
+    U->>DB: replace all pages atomically
+    DB-->>S: new listing → Idle
   end
-  Note over S,V: If every source fails: cached items stay (isShowingCachedContent),<br/>or FirstPageFailed shows a full-screen error / offline state.
+  Note over S,V: If every source fails, cached items stay with refreshError set,<br/>or the empty list shows a full-screen error / offline state.
 ```
+
+- **Revalidation keeps the list.** A stale cache, a retry, reconnecting or returning to the app reloads every page
+  already loaded and swaps them in one transaction, so the list never shrinks under a scrolling user. Pull-to-refresh
+  starts again from page 1.
+- **Paging is guarded.** A next page is written only if it directly follows the last stored page. A next-page request
+  that arrives during a refresh is remembered and runs afterwards.
+- **Recovery.** Stores retry failed loads when the device comes back online. Returning to the foreground
+  (`AppBecameActive`) re-checks freshness.
 
 ## Sources of truth
 
@@ -143,8 +149,23 @@ stateDiagram-v2
 ```
 
 - **Triggers:** app start, local changes (debounced 500 ms), connectivity regained, and the backend recovering.
-- **Push, then pull:** pending changes go up first. Then server favorites the device doesn't know are adopted, and synced rows missing on the server are queued again.
-- **Failures:** network errors, timeouts and 5xx stop the pass and leave the work pending. They also feed the same circuit breaker that the catalog uses.
+- **Push, then pull:** pending changes go up first. Then server favorites the device doesn't know are adopted, and
+  synced rows missing on the server are queued again. A movie with any local row, including a pending delete, is never
+  re-adopted, and a server favorite whose details are still pending (`snapshotPending`) is adopted only once its
+  details are known.
+- **Only definitive answers are final.** An add answered with 400, 404 (unknown movie) or 422 becomes `local_only`; 409
+  counts as synced. A delete is done on 204 or 404. Any other failure stops the pass and keeps the change pending.
+  `local_only` favorites are offered to the backend again once per app start and after the backend recovers.
+- **Failures:** only outages (network errors, timeouts, 5xx, unreadable responses) open the circuit breaker the
+  catalog uses. A 401, 403 or 429 proves the backend is up, so it leaves the work pending without marking the backend
+  down.
+
+## Errors
+
+Every failure is a typed `DataError`. Expected failures become state (an error screen, cached content with
+`refreshError`, a favorites error with Retry). Unexpected exceptions become `DataError.Unknown` in state instead of a
+stuck skeleton. Failed writes, sync passes and broken observations are sent to the injected `ErrorReporter`, which the
+iOS app implements with `os.Logger`; observations of favorite ids re-subscribe with backoff.
 
 ## Backend
 
@@ -158,7 +179,9 @@ Feature packages `movies/` (with all TMDB code in `movies/tmdb/`), `favorites/` 
    date for freshness.
 3. **Network:** downloads otherwise, sharing one in-flight task per URL and cancelling it once nobody waits for it.
 
-Both tiers expire after **24 hours**. The `URLSession` runs without a `URLCache`, because TMDB's CDN headers allow
+A poster younger than **24 hours** is served without touching the network. An older one is revalidated: the app
+downloads it again and, if that fails (for example offline), keeps showing the stored copy, so posters of cached
+lists and favorites stay available offline. A poster that failed to load retries when the device comes back online. The `URLSession` runs without a `URLCache`, because TMDB's CDN headers allow
 caching for about a year and would bypass the expiry. `ImageDownsampler` decodes straight to display size with ImageIO,
 off the actor (`@concurrent`); bytes are stored only after they decode, so a captive-portal page can't poison the
-cache. Expired files are swept at launch.
+cache. A corrupt file is deleted and downloaded again. At launch, files unused for 30 days are removed.

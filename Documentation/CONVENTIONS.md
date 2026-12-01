@@ -20,7 +20,7 @@ Each suffix means one thing everywhere in the codebase.
 | Mapper | `toDomain()` / `toDto()` / `to<Target>()` extensions in `<Source>Mapper` files | `TmdbMapper.kt`, `FavoriteMapper.kt` | Conversion between layers |
 | MVI | `<Feature>State`, `<Feature>Intent`, `<Feature>Mutation`, `<Feature>Reducer`, `<Feature>Store` | `MovieListStore` | Screen state (Kotlin): intents in, immutable state out, pure reducers |
 | ViewModel (iOS) | `<Feature>ViewModel` | `MovieListViewModel` | The feature's store bridged into SwiftUI through the generic `ObservableStore` |
-| Screen / content (iOS) | `<Feature>Screen`, `<Feature>Content` | `MovieListScreen`, `MovieListContent` | A screen owns its ViewModel and navigation; its content renders state and sends intents, with no state of its own |
+| Screen / content (iOS) | `<Feature>Screen`, `<Feature>Content` | `MovieListScreen`, `MovieListContent` | A screen owns its ViewModel and navigation; its content renders state and sends intents. Content keeps only view-local UI state (scroll position, measured sizes, entrance animations), never data |
 | Infrastructure service | `<Thing>Loader`, `<Thing>Monitor`, `<Thing>Synchronizer`, `<Thing>CircuitBreaker` | `PosterImageLoader`, `NetworkMonitor`, `FavoritesSynchronizer`, `BackendCircuitBreaker` | Technical services named by what they do |
 | Composition root | `MoviesContainer` (shared), `DIContainer` (iOS) | | Builds and owns the object graph; constructor injection only |
 | Generic design component | `App` prefix | `AppStateView`, `AppInlineErrorCard`, `AppCompactLabelStyle` | Reusable building blocks with no Movies-specific knowledge |
@@ -58,6 +58,7 @@ domain/
   model/         Domain models
   error/         DataError (typed failures) and DataException
   repository/    Repository interfaces
+  service/       Ports the host provides: Clock, ConnectivityMonitor, ErrorReporter
   usecase/       One class per user action or business rule
 data/
   remote/        Remote data source interfaces, HTTP client and error mapping, failover, circuit breaker
@@ -74,7 +75,7 @@ presentation/
   favorites/     …for the Favorites tab
   appstatus/     …for the offline / limited-mode indicator
   preview/       PreviewFixtures: deterministic states for previews and snapshot tests
-platform/        Host-provided services: configuration, clock, connectivity
+platform/        Configuration and default implementations of domain/service ports (SystemClock, connectivity)
 MoviesContainer.kt
 ```
 
@@ -89,7 +90,7 @@ App/
   DI/            DIContainer
   Navigation/    AppTab, MovieRoute
   Status/        AppStatusViewModel
-  Logging/       Log
+  Logging/       Log, OSLogErrorReporter
 Data/
   Images/        PosterImageLoader, PosterDiskCache, ImageDownsampler
   Connectivity/  NetworkMonitor
@@ -97,7 +98,7 @@ Features/
   <Feature>/     <Feature>Screen, <Feature>Content, <Feature>ViewModel
     Components/  Subviews used only by this feature
 Presentation/
-  MVI/           ObservableStore
+  MVI/           ObservableStore, LazyViewModel
   Design/        Components/, Modifiers/, Styles/ shared across features
   Theme/         Design tokens
   Formatting/    Shared+UI: display strings derived from shared types

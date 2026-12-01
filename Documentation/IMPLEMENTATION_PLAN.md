@@ -30,6 +30,7 @@ Movies/
 │   ├── Dockerfile
 │   ├── compose.yaml           api + postgres
 │   ├── .env.example           TMDB_API_KEY=…
+│   ├── postman/               collection + local environment
 │   └── README.md
 ├── Mobile/                    KMP Gradle build
 │   ├── shared/                KMP module (commonMain, iosMain, jvmMain, tests)
@@ -37,7 +38,6 @@ Movies/
 │   ├── androidApp/            (later milestone)
 │   ├── gradle/libs.versions.toml
 │   └── README.md
-├── Postman/                   collection + local environment
 ├── Documentation/             PRD, this plan, ARCHITECTURE.md, Design/, diagrams
 └── .github/workflows/         backend.yml, mobile.yml
 ```
@@ -139,7 +139,8 @@ com.tersacore.movies
 
 ```
 shared/src/commonMain/kotlin/com/tersacore/movies/
-├── domain/        models, DataError, repository interfaces, use cases (LoadMovieListing, ToggleFavorite, …)
+├── domain/        models, DataError, repository interfaces, service ports (Clock, ConnectivityMonitor, ErrorReporter),
+│                  use cases (ObserveMovieListing, RefreshMovieListing, ToggleFavorite, …)
 ├── data/
 │   ├── remote/    MovieRemoteDataSource, FavoritesRemoteDataSource, FailoverMovieRemoteDataSource,
 │   │              BackendCircuitBreaker; backend/ and tmdb/ data sources + DTOs + mappers
@@ -147,7 +148,7 @@ shared/src/commonMain/kotlin/com/tersacore/movies/
 │   ├── repository/ OfflineFirstMovieRepository, LocalFirstFavoritesRepository, backend status
 │   └── sync/      FavoritesSynchronizer (outbox push + merge pull)
 ├── presentation/  StoreCore + one package per screen: state, intent, mutation, reducer, store
-├── platform/      ConnectivityMonitor, Clock, AppConfig (implemented by the host app)
+├── platform/      AppConfig and default implementations of the domain's ports
 └── MoviesContainer.kt composition root
 ```
 
@@ -217,11 +218,12 @@ iosApp/Movies/
 
 - **Store bridge:** `ObservableStore` is `@MainActor @Observable`; each feature's ViewModel is a typealias over it. It iterates `store.state` (a SKIE AsyncSequence) in a task tied to the view's lifetime and exposes `send(_ intent)`. Views stay purely declarative.
 - **Navigation:** a `NavigationStack` per tab with a typed `Route`. The list → details **zoom transition** uses `matchedTransitionSource(id:in:)` + `.navigationTransition(.zoom(sourceID:in:))`.
-- **Infinite scroll:** `LazyVGrid`. `LoadNextPage` is sent when a card within the last ~6 appears, and the footer shows a loader or an inline retry.
+- **Infinite scroll:** `LazyVGrid`. `LoadNextPage` is sent when the footer comes into view, and the footer shows a loader or an inline retry. The store remembers a request that arrives during a refresh.
 - **Poster loader (`PosterImageLoader`):**
   - an actor with a memory tier (`NSCache`, decoded and downsampled through ImageIO) and a disk tier (`Caches/Posters/<sha256>`)
-  - **expiry after 24 h** based on file date and an injected clock
-  - in-flight request de-duplication, and a sweep of expired files at launch
+  - **expiry after 24 h** based on file date and an injected clock: an expired poster is downloaded again, and the
+    stored copy is the fallback when that fails (offline)
+  - in-flight request de-duplication, and a sweep of long-unused files at launch
 - **Degraded state:** a global non-blocking pill or banner driven by `AppStatusStore` ("Offline — showing saved content", "Limited mode"). Cached content stays interactive.
 - **HIG and accessibility:** Dynamic Type, VoiceOver labels and hints (e.g. "Add to favorites"), Reduce Motion (falls back to a crossfade), 44 pt hit targets, light and dark appearance, haptic on favorite.
 
@@ -283,11 +285,19 @@ The backend (M1) and shared core (M2) are independent and can be built in parall
 
 - **Delivered as planned:** M0–M6. Architecture details now live in [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Store effects dropped:** one-shot store effects (§5.1) were removed. The iOS UI drives haptics from state changes, so nothing consumed them.
-- **`local_only` sync state added:** favorites the backend permanently rejects stay on the device and are never re-sent.
+- **`local_only` sync state added:** favorites the backend definitively rejects stay on the device. They are offered
+  again once per app start and after the backend recovers, never on every pass.
 - **Audit pass (2026-12-01):** three independent reviews of backend, shared and iOS code. Every bug and risk found was
   fixed with regression tests: sync, paging, failover, error mapping, UI states, accessibility and the poster cache.
   Formatting is now enforced (ktlint and swift-format at 120 columns), Swift warnings are errors, and screen
   snapshot tests cover every state.
+- **Architecture audit (2026-12-01):** a second, structural review of architecture, state management, UI/UX and clean
+  code. Business rules moved from repositories and stores into use cases, and the domain layer no longer depends on
+  platform code. The movie list now renders the database instead of stitching pages in memory, and revalidation keeps
+  the loaded pages. Sync treats only definitive server answers as final. Errors are reported instead of swallowed.
+  Stores recover on reconnect and on returning to the app. Favorites gained a sealed state with Retry, and posters
+  stay available offline after a day. The backend accepts favorites while TMDB is down and fills in their details
+  later.
 - **CI:** workflows live in `.github/workflows`. The iOS job builds without secrets, so it covers compile and tests but not live data.
 
 ## 12. Open items

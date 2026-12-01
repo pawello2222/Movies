@@ -22,6 +22,7 @@ Prefer system semantic colors where one matches. Use a custom asset only where t
 | `destructiveFill` (swipe "Remove" action) | #C8102E | #C8102E | asset `Destructive` |
 | `skeleton` / `skeletonHighlight` | #EEEEF2 / #F7F7FA | #1C1C1E / #2A2A2D | assets `Skeleton` / `SkeletonHighlight`, plus a shimmer |
 | `popover` | #FFFFFF | #2C2C2E | system popover background |
+| `playerBackground` / `onPlayer` (trailer letterbox, its spinner) | #000000 / #FFFFFF | #000000 / #FFFFFF | `Color.black` / `Color.white`, like every system video player |
 
 Contrast checks (WCAG AA): `secondaryLabel` 5.2:1 on light background, 8:1 on dark. `accent` on white is 5.3:1, and white on accent is 5.3:1. `onAccent` on dark accent is about 10:1. White on `destructiveFill` is 6.3:1.
 

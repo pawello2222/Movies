@@ -35,7 +35,10 @@ nonisolated final class StubURLProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        guard let url = request.url else { return }
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
         let response = Self.state.withLock { state -> Response? in
             state.counts[url, default: 0] += 1
             return state.responses[url]
@@ -44,7 +47,9 @@ nonisolated final class StubURLProtocol: URLProtocol {
         if let delay = response?.delay, delay > .zero {
             Thread.sleep(forTimeInterval: delay.timeInterval)
         }
-        guard let response, let http = HTTPURLResponse(url: url, statusCode: response.statusCode, httpVersion: nil, headerFields: nil) else {
+        guard let response,
+            let http = HTTPURLResponse(url: url, statusCode: response.statusCode, httpVersion: nil, headerFields: nil)
+        else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }

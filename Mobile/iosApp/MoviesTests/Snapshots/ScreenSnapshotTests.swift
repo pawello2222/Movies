@@ -1,0 +1,211 @@
+import Shared
+import SnapshotTesting
+import SwiftUI
+import Testing
+
+@testable import Movies
+
+/// Every screen state from the shared `PreviewFixtures`, in light, dark and accessibility text size.
+/// Run once with missing references to record them; later runs compare.
+@MainActor
+@Suite(.serialized, .snapshots(record: .missing))
+struct ScreenSnapshotTests {
+    private let fixtures = PreviewFixtures.shared
+
+    // MARK: - Movie list
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListLoading(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(ListScreen(state: fixtures.listLoading()), named: "list-loading", variant: variant)
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListLoaded(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listLoaded(category: .nowPlaying)),
+            named: "list-loaded",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListUpcoming(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(ListScreen(state: fixtures.listUpcoming()), named: "list-upcoming", variant: variant)
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListPagingError(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listNextPageFailed(), scrolledToBottom: true),
+            named: "list-paging-error",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListCachedContent(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listShowingCachedContent()),
+            named: "list-cached",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListEmpty(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listEmpty(category: .upcoming)),
+            named: "list-empty",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListError(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listFailed(error: DataErrorTimeout.shared)),
+            named: "list-error",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListOfflineNothingCached(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listFailed(error: DataErrorNetwork.shared), health: .offline),
+            named: "list-offline-empty",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListOfflineWithCache(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listShowingCachedContent(), health: .offline),
+            named: "list-offline-cached",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func movieListLimitedMode(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            ListScreen(state: fixtures.listLoaded(category: .nowPlaying), health: .limited),
+            named: "list-limited",
+            variant: variant
+        )
+    }
+
+    // MARK: - Details
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func detailsLoading(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            DetailsScreen(state: fixtures.detailsLoading()),
+            named: "details-loading",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func detailsLoaded(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(DetailsScreen(state: fixtures.detailsLoaded()), named: "details-loaded", variant: variant)
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func detailsFailed(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(DetailsScreen(state: fixtures.detailsFailed()), named: "details-failed", variant: variant)
+    }
+
+    // MARK: - Favorites
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func favoritesList(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            FavoritesScreenFixture(state: fixtures.favoritesList()),
+            named: "favorites-list",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.allCases)
+    func favoritesEmpty(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            FavoritesScreenFixture(state: fixtures.favoritesEmpty()),
+            named: "favorites-empty",
+            variant: variant
+        )
+    }
+}
+
+// MARK: - Screen wrappers
+
+/// The Movies tab chrome (navigation, Limited chip, offline capsule) around `MovieListContent`.
+private struct ListScreen: View {
+    let state: MovieListState
+    var health: AppHealth = .normal
+    var scrolledToBottom = false
+
+    @Namespace private var transition
+
+    var body: some View {
+        NavigationStack {
+            MovieListContent(
+                state: state,
+                health: health,
+                transition: transition,
+                send: { _ in },
+                onRefresh: {},
+                onOpenFavorites: {}
+            )
+            .defaultScrollAnchor(scrolledToBottom ? .bottom : .top)
+            .navigationTitle(Text(.tabMovies))
+            .toolbar {
+                if health == .limited {
+                    ToolbarItem(placement: .topBarTrailing) { LimitedModeChip {} }
+                }
+            }
+        }
+        .offlineIndicator(health: health)
+    }
+}
+
+private struct DetailsScreen: View {
+    let state: MovieDetailsState
+
+    var body: some View {
+        NavigationStack {
+            if let movie = state.displayedMovie {
+                MovieDetailsContent(movie: movie, status: state.status, onPlayTrailer: {}, onRetry: {})
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) { FavoriteButton(isFavorite: state.isFavorite) {} }
+                    }
+            }
+        }
+    }
+}
+
+private struct FavoritesScreenFixture: View {
+    let state: FavoritesState
+
+    @Namespace private var transition
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if state.isEmpty {
+                    StateView(
+                        systemImage: "heart",
+                        title: .favoritesEmptyTitle,
+                        message: .favoritesEmptyMessage,
+                        primary: .init(title: .actionBrowseMovies) {}
+                    )
+                } else {
+                    FavoritesList(favorites: state.favorites, transition: transition) { _ in }
+                }
+            }
+            .navigationTitle(Text(.tabFavorites))
+        }
+    }
+}

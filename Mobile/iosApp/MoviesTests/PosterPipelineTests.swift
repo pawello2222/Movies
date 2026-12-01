@@ -1,17 +1,23 @@
 import Foundation
 import Testing
 import UIKit
+
 @testable import Movies
 
 @Suite(.serialized)
-struct PosterPipelineTests {
+final class PosterPipelineTests {
     private let url = URL(string: "https://image.tmdb.org/t/p/w500/poster.jpg")!
-    private let directory = FileManager.default.temporaryDirectory.appending(path: "PosterPipelineTests-\(UUID().uuidString)")
+    private let directory = FileManager.default.temporaryDirectory
+        .appending(path: "PosterPipelineTests-\(UUID().uuidString)")
     private let clock = TestClock()
 
     init() {
         StubURLProtocol.reset()
         StubURLProtocol.stub(url, with: .init(body: Self.pngData))
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
     }
 
     private func makePipeline(maxAge: TimeInterval = 60) -> PosterPipeline {
@@ -23,14 +29,15 @@ struct PosterPipelineTests {
         )
     }
 
-    private func advance(by seconds: TimeInterval) {
-        clock.advance(by: seconds)
+    private var cachedFiles: [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
     }
 
-    @Test func downloadsOnceThenServesFromMemory() async throws {
+    @Test func servesRepeatRequestsFromMemoryWithoutTouchingDisk() async throws {
         let pipeline = makePipeline()
-
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
+        try FileManager.default.removeItem(at: directory)
+
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
 
         #expect(StubURLProtocol.requestCount(for: url) == 1)
@@ -48,22 +55,26 @@ struct PosterPipelineTests {
         let pipeline = makePipeline(maxAge: 60)
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
 
-        advance(by: 59)
+        clock.advance(by: 59)
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
         #expect(StubURLProtocol.requestCount(for: url) == 1)
 
-        advance(by: 1)
+        clock.advance(by: 1)
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
         #expect(StubURLProtocol.requestCount(for: url) == 2)
     }
 
     @Test func defaultExpiryIsOneDay() async throws {
-        let pipeline = PosterPipeline(directory: directory, session: StubURLProtocol.makeSession(), now: { [clock] in clock.now })
+        let pipeline = PosterPipeline(
+            directory: directory,
+            session: StubURLProtocol.makeSession(),
+            now: { [clock] in clock.now }
+        )
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
 
-        advance(by: 24 * 60 * 60 - 1)
+        clock.advance(by: 24 * 60 * 60 - 1)
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
-        advance(by: 1)
+        clock.advance(by: 1)
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
 
         #expect(StubURLProtocol.requestCount(for: url) == 2)
@@ -80,6 +91,19 @@ struct PosterPipelineTests {
         #expect(StubURLProtocol.requestCount(for: url) == 1)
     }
 
+    @Test func cancelledRequestDoesNotBreakOtherWaiters() async throws {
+        StubURLProtocol.stub(url, with: .init(body: Self.pngData, delay: .milliseconds(200)))
+        let pipeline = makePipeline()
+
+        let cancelled = Task { try await pipeline.image(for: url, maxPixelSize: 100) }
+        let kept = Task { try await pipeline.image(for: url, maxPixelSize: 100) }
+        try await Task.sleep(for: .milliseconds(50))
+        cancelled.cancel()
+
+        _ = try await kept.value
+        #expect(StubURLProtocol.requestCount(for: url) == 1)
+    }
+
     @Test func downsamplesToTheRequestedSize() async throws {
         let image = try await makePipeline().image(for: url, maxPixelSize: 30)
 
@@ -90,8 +114,22 @@ struct PosterPipelineTests {
         StubURLProtocol.stub(url, with: .init(statusCode: 404))
 
         await #expect(throws: PosterPipelineError.self) {
-            try await makePipeline().image(for: url, maxPixelSize: 100)
+            try await self.makePipeline().image(for: self.url, maxPixelSize: 100)
         }
+    }
+
+    @Test func neverCachesResponsesThatAreNotImages() async throws {
+        StubURLProtocol.stub(url, with: .init(body: Data("<html>Sign in to Wi-Fi</html>".utf8)))
+        let pipeline = makePipeline()
+
+        await #expect(throws: PosterPipelineError.undecodableImage) {
+            try await pipeline.image(for: self.url, maxPixelSize: 100)
+        }
+        #expect(cachedFiles.isEmpty)
+
+        StubURLProtocol.stub(url, with: .init(body: Self.pngData))
+        _ = try await pipeline.image(for: url, maxPixelSize: 100)
+        #expect(StubURLProtocol.requestCount(for: url) == 2, "the next attempt goes to the network again")
     }
 
     @Test func removesOnlyExpiredFiles() async throws {
@@ -99,14 +137,13 @@ struct PosterPipelineTests {
         StubURLProtocol.stub(other, with: .init(body: Self.pngData))
         let pipeline = makePipeline(maxAge: 60)
         _ = try await pipeline.image(for: url, maxPixelSize: 100)
-        advance(by: 30)
+        clock.advance(by: 30)
         _ = try await pipeline.image(for: other, maxPixelSize: 100)
-        advance(by: 30)
+        clock.advance(by: 30)
 
         await pipeline.removeExpiredFiles()
 
-        let remaining = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        #expect(remaining == [PosterPipeline.cacheKey(for: other)])
+        #expect(cachedFiles == [PosterPipeline.cacheKey(for: other)])
     }
 
     private static let pngData: Data = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 90)).pngData { context in

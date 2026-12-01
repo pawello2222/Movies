@@ -17,9 +17,7 @@ struct MovieDetailsContent: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.Spacing.xl) {
-                PosterImage(url: movie.posterUrl, targetWidth: Theme.Size.heroPosterWidth, cornerRadius: Theme.Radius.heroPoster)
-                    .frame(width: Theme.Size.heroPosterWidth)
-                    .shadow(color: .black.opacity(0.25), radius: 24, y: 12)
+                poster
                 header
                     .opacity(hasAppeared ? 1 : 0)
                     .offset(y: hasAppeared || reduceMotion ? 0 : Theme.Motion.detailsContentOffset)
@@ -36,6 +34,14 @@ struct MovieDetailsContent: View {
         }
     }
 
+    // MARK: - Header
+
+    private var poster: some View {
+        PosterImage(url: movie.posterUrl, cornerRadius: Theme.Radius.heroPoster)
+            .frame(width: Theme.Size.heroPosterWidth)
+            .shadow(color: Theme.Shadow.heroColor, radius: Theme.Shadow.heroRadius, y: Theme.Shadow.heroOffsetY)
+    }
+
     private var header: some View {
         VStack(spacing: Theme.Spacing.s) {
             Text(verbatim: movie.title)
@@ -44,7 +50,7 @@ struct MovieDetailsContent: View {
                 .accessibilityAddTraits(.isHeader)
             metaLine
             if movie.hasRating {
-                ratingLine
+                RatingLine(movie: movie)
             }
         }
         .frame(maxWidth: .infinity)
@@ -54,51 +60,29 @@ struct MovieDetailsContent: View {
         let parts = [
             movie.isUnreleased() ? movie.releaseDate?.displayText : movie.yearText,
             details?.runtimeText,
-            details?.genres.prefix(2).joined(separator: ", "),
-        ].compactMap { $0 }.filter { !$0.isEmpty }
-        return Text(verbatim: parts.joined(separator: " · "))
+            details?.genresText,
+        ].compactMap { $0 }
+        return Text(verbatim: parts.joined(separator: String(localized: .metaSeparatorSpaced)))
             .font(.subheadline)
             .foregroundStyle(Theme.Palette.textSecondary)
             .multilineTextAlignment(.center)
     }
 
-    private var ratingLine: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            Label {
-                Text(verbatim: movie.ratingText).font(.headline) + Text(verbatim: " ") + Text(.detailsRatingScale).font(.subheadline)
-            } icon: {
-                Image(systemName: "star.fill").foregroundStyle(Theme.Palette.accent)
-            }
-            .labelStyle(CompactLabelStyle())
-            Text(.detailsRatingCount(Int(movie.voteCount)))
-                .font(.subheadline)
-                .foregroundStyle(Theme.Palette.textSecondary)
-        }
-        .monospacedDigit()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(.movieRatingAccessibility(movie.ratingText)) + Text(verbatim: ", ") + Text(.detailsRatingCount(Int(movie.voteCount))))
-    }
+    // MARK: - Lower section
 
     @ViewBuilder
     private var lowerSection: some View {
         switch onEnum(of: status) {
         case .loading:
-            overview(text: movie.overview, isLoading: movie.overview.isEmpty)
+            OverviewSection(text: movie.overview, isLoading: movie.overview.isEmpty)
         case .loaded(let loaded):
             if loaded.details.trailer != nil {
-                Button(action: onPlayTrailer) {
-                    Label { Text(.detailsPlayTrailer) } icon: { Image(systemName: "play.fill") }
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: Theme.Size.primaryButtonHeight)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .foregroundStyle(Theme.Palette.onAccent)
+                playTrailerButton
             }
-            overview(text: loaded.details.movie.overview, isLoading: false)
+            OverviewSection(text: loaded.details.movie.overview, isLoading: false)
         case .failed:
             if !movie.overview.isEmpty {
-                overview(text: movie.overview, isLoading: false)
+                OverviewSection(text: movie.overview, isLoading: false)
             }
             InlineErrorCard(
                 title: .detailsErrorTitle,
@@ -109,43 +93,95 @@ struct MovieDetailsContent: View {
         }
     }
 
-    private func overview(text: String, isLoading: Bool) -> some View {
+    private var playTrailerButton: some View {
+        Button(action: onPlayTrailer) {
+            Label {
+                Text(.detailsPlayTrailer)
+            } icon: {
+                Image(systemName: "play.fill")
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: Theme.Size.primaryButtonHeight)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .foregroundStyle(Theme.Palette.onAccent)
+    }
+}
+
+/// "★ 7.8 / 10 · 2,431 ratings", stacking vertically when it doesn't fit (large text).
+private struct RatingLine: View {
+    let movie: Movie
+
+    var body: some View {
+        ViewThatFits {
+            HStack(spacing: Theme.Spacing.s) {
+                score; count
+            }
+            VStack(spacing: Theme.Spacing.xs) {
+                score; count
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            Text(
+                verbatim: [
+                    String(localized: .movieRatingAccessibility(movie.ratingText)),
+                    String(localized: .detailsRatingCount(Int(movie.voteCount))),
+                ].formatted(.list(type: .and, width: .narrow))
+            )
+        )
+    }
+
+    private var score: some View {
+        Label {
+            Text(.detailsRatingValue(movie.ratingText)).font(.headline)
+        } icon: {
+            Image(systemName: "star.fill").foregroundStyle(Theme.Palette.accent)
+        }
+        .labelStyle(CompactLabelStyle())
+    }
+
+    private var count: some View {
+        Text(.detailsRatingCount(Int(movie.voteCount)))
+            .font(.subheadline)
+            .foregroundStyle(Theme.Palette.textSecondary)
+    }
+}
+
+private struct OverviewSection: View {
+    let text: String
+    let isLoading: Bool
+
+    var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text(.detailsOverview)
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            if isLoading {
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    ForEach(0..<4, id: \.self) { line in
-                        Capsule().fill(Theme.Palette.surface).frame(height: 12)
-                            .padding(.trailing, line == 3 ? Theme.Spacing.huge * 3 : 0)
-                    }
-                }
-                .shimmer()
-                .accessibilityHidden(true)
-            } else if text.isEmpty {
-                Text(.detailsOverviewEmpty).font(.body).foregroundStyle(Theme.Palette.textSecondary)
-            } else {
-                Text(verbatim: text).font(.body)
-            }
+            content(for: text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-}
 
-/// A heavily blurred, faded copy of the poster behind the details content.
-private struct PosterBackdrop: View {
-    let url: String?
-
-    var body: some View {
-        GeometryReader { proxy in
-            PosterImage(url: url, targetWidth: Theme.Size.thumbnailWidth, cornerRadius: 0)
-                .frame(width: proxy.size.width)
-                .blur(radius: 50)
-                .opacity(0.45)
-                .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .center))
+    @ViewBuilder
+    private func content(for text: String) -> some View {
+        if isLoading {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                ForEach(0..<4, id: \.self) { line in
+                    Capsule()
+                        .fill(Theme.Palette.skeleton)
+                        .frame(height: Theme.Size.skeletonLineHeight)
+                        .padding(.trailing, line == 3 ? Theme.Size.heroPosterWidth / 2 : 0)
+                }
+            }
+            .shimmer()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(.loadingDetails))
+        } else if text.isEmpty {
+            Text(.detailsOverviewEmpty).font(.body).foregroundStyle(Theme.Palette.textSecondary)
+        } else {
+            Text(verbatim: text).font(.body)
         }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 }

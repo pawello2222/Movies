@@ -1,17 +1,17 @@
 import Network
 
-/// Reports internet reachability from `NWPathMonitor` on the main actor.
+/// Reports internet reachability from `NWPathMonitor`, in order, on the main actor.
 @MainActor
 final class NetworkMonitor {
     private let monitor = NWPathMonitor()
-    private let queue = DispatchQueue(label: "com.tersacore.movies.network-monitor")
 
     func start(onChange: @escaping @MainActor (Bool) -> Void) {
         monitor.pathUpdateHandler = { path in
             let isOnline = path.status == .satisfied
-            Task { @MainActor in onChange(isOnline) }
+            // Updates are delivered on the main queue (see `start(queue:)`), so they keep their order.
+            MainActor.assumeIsolated { onChange(isOnline) }
         }
-        monitor.start(queue: queue)
+        monitor.start(queue: .main)
     }
 
     deinit {

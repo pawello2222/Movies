@@ -31,25 +31,17 @@ struct MovieDetailsScreen: View {
                 onPlayTrailer: { isPlayingTrailer = true },
                 onRetry: { host.send(MovieDetailsIntentRetry.shared) }
             )
-        } else {
-            unavailable
-        }
-    }
-
-    @ViewBuilder
-    private var unavailable: some View {
-        switch onEnum(of: host.state.status) {
-        case .loading:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .failed(let failure):
+        } else if case .failed(let failure) = onEnum(of: host.state.status) {
             StateView(
                 systemImage: "film",
                 title: .detailsUnavailableTitle,
                 message: failure.error.message,
                 primary: .init(title: .actionTryAgain) { host.send(MovieDetailsIntentRetry.shared) }
             )
-        case .loaded:
-            EmptyView()
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityLabel(Text(.loadingDetails))
         }
     }
 

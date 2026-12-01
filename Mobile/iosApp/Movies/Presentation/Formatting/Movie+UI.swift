@@ -6,15 +6,20 @@ extension ReleaseDate {
         Calendar(identifier: .gregorian).date(from: DateComponents(year: Int(year), month: Int(month), day: Int(day)))
     }
 
-    /// "Feb 12, 2027"
+    /// "Feb 12, 2027", in the user's calendar and locale.
     var displayText: String {
         date?.formatted(.dateTime.month(.abbreviated).day().year()) ?? isoString
+    }
+
+    /// "2027", in the user's calendar (so it agrees with `displayText`).
+    var yearText: String {
+        date?.formatted(.dateTime.year()) ?? String(year)
     }
 }
 
 extension Movie {
     var yearText: String? {
-        releaseDate.map { String($0.year) }
+        releaseDate?.yearText
     }
 
     /// "7.8"
@@ -31,13 +36,20 @@ extension Movie {
         guard let date = releaseDate?.date else { return false }
         return date > now
     }
-
-    var posterURL: String? { posterUrl }
 }
 
 extension MovieDetails {
     /// "2h 16m"
     var runtimeText: String? {
-        runtimeMinutes.map { Duration.seconds(Int64($0.int32Value) * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow)) }
+        runtimeMinutes.map { minutes in
+            Duration.seconds(Int64(minutes.int32Value) * 60)
+                .formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+        }
+    }
+
+    /// "Drama, Thriller", joined as a locale-aware list.
+    var genresText: String? {
+        let names = Array(genres.prefix(2))
+        return names.isEmpty ? nil : names.formatted(.list(type: .and, width: .narrow))
     }
 }

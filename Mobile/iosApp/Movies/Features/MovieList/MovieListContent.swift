@@ -1,78 +1,119 @@
 import Shared
 import SwiftUI
 
-/// Renders a `MovieListState`. Stateless apart from layout; all behaviour is sent back as intents.
+/// Renders a `MovieListState`: the category bar, then a poster grid or a full-screen state.
+/// Holds no logic; every action is sent back as an intent.
 struct MovieListContent: View {
     let state: MovieListState
     let health: AppHealth
     let transition: Namespace.ID
     let send: @MainActor (MovieListIntent) -> Void
+    let onRefresh: @MainActor () async -> Void
     let onOpenFavorites: @MainActor () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var visibleHeight: CGFloat = 0
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: Theme.Spacing.gridRowGap, pinnedViews: .sectionHeaders) {
-                Section {
-                    content
-                } header: {
-                    CategoryPicker(selection: state.category) { send(MovieListIntentSelectCategory(category: $0)) }
-                }
-            }
-            .padding(.horizontal, Theme.Spacing.screenMargin)
-            .padding(.bottom, Theme.Spacing.xxl)
-            .animation(Theme.Motion.categorySwitch, value: state.category)
+            content
+                .animation(Theme.Motion.categorySwitch, value: state.category)
+                .animation(Theme.Motion.itemsAppear, value: state.items.count)
         }
-        .id(state.category)
-        .transition(.opacity)
-        .scrollDisabled(isFullScreenState)
-    }
-
-    private var columns: [GridItem] {
-        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        return Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.gridColumnGap, alignment: .top), count: count)
-    }
-
-    private var isFullScreenState: Bool {
-        switch onEnum(of: state.status) {
-        case .firstPageFailed: true
-        default: state.isEmpty
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: CGFloat.self) {
+            $0.containerSize.height
+        } action: { _, height in
+            visibleHeight = height
+        }
+        .onChange(of: state.category) { position.scrollTo(edge: .top) }
+        .refreshable { await onRefresh() }
+        .categoryBar {
+            CategoryPicker(selection: state.category) { send(MovieListIntentSelectCategory(category: $0)) }
         }
     }
+
+    // MARK: - Content
 
     @ViewBuilder
     private var content: some View {
         switch onEnum(of: state.status) {
         case .loadingFirstPage:
-            ForEach(0..<6, id: \.self) { _ in MovieCardSkeleton() }
+            skeletonGrid
         case .firstPageFailed(let failure):
             fullScreen { errorState(failure.error) }
         default:
             if state.isEmpty {
                 fullScreen { emptyState }
             } else {
-                items
-                fullWidth { footer }
+                loadedContent
             }
         }
     }
 
-    @ViewBuilder
+    private var loadedContent: some View {
+        VStack(spacing: Theme.Spacing.gridRowGap) {
+            if state.isShowingCachedContent, health != .offline {
+                InlineErrorCard(
+                    title: .cachedNoticeTitle,
+                    message: .cachedNoticeMessage,
+                    actionTitle: .actionRetry,
+                    systemImage: "clock.arrow.circlepath"
+                ) { send(MovieListIntentRetry.shared) }
+            }
+            LazyVGrid(columns: columns, spacing: Theme.Spacing.gridRowGap) {
+                items
+            }
+            footer
+        }
+        .padding(.horizontal, Theme.Spacing.screenMargin)
+        .padding(.top, Theme.Spacing.s)
+        .padding(.bottom, Theme.Spacing.xxl)
+    }
+
+    private var skeletonGrid: some View {
+        LazyVGrid(columns: columns, spacing: Theme.Spacing.gridRowGap) {
+            ForEach(0..<6, id: \.self) { _ in MovieCardSkeleton() }
+        }
+        .padding(.horizontal, Theme.Spacing.screenMargin)
+        .padding(.top, Theme.Spacing.s)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.loadingMovies))
+    }
+
+    private var columns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        let item = GridItem(.flexible(), spacing: Theme.Spacing.gridColumnGap, alignment: .top)
+        return Array(repeating: item, count: count)
+    }
+
+    // MARK: - Items
+
     private var items: some View {
         ForEach(Array(state.items.enumerated()), id: \.element.movie.id) { index, item in
             NavigationLink(value: MovieRoute(movieId: item.movie.id)) {
-                MovieCard(item: item) { send(MovieListIntentToggleFavorite(movieId: item.movie.id)) }
+                MovieCard(item: item) { toggleFavorite(item) }
                     .matchedTransitionSource(id: item.movie.id, in: transition)
             }
             .buttonStyle(.plain)
             .transition(.opacity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: item.movie.accessibilitySummary(isFavorite: item.isFavorite)))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: Text(item.isFavorite ? .favoriteRemove : .favoriteAdd)) {
+                toggleFavorite(item)
+            }
             .onAppear {
                 if index >= state.items.count - Theme.pagingPrefetchDistance {
                     send(MovieListIntentLoadNextPage.shared)
                 }
             }
         }
+    }
+
+    private func toggleFavorite(_ item: MovieListItem) {
+        send(MovieListIntentToggleFavorite(movieId: item.movie.id))
     }
 
     @ViewBuilder
@@ -92,6 +133,15 @@ struct MovieListContent: View {
         default:
             EmptyView()
         }
+    }
+
+    // MARK: - Full-screen states
+
+    /// Centres a state in most of the visible height while staying scrollable (large text, landscape, refresh).
+    private func fullScreen(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .frame(maxWidth: .infinity, minHeight: visibleHeight * Theme.fullScreenStateHeightRatio)
+            .padding(.horizontal, Theme.Spacing.screenMargin)
     }
 
     @ViewBuilder
@@ -115,47 +165,15 @@ struct MovieListContent: View {
     }
 
     private var emptyState: some View {
-        StateView(
+        let isNowPlaying = state.category == .nowPlaying
+        return StateView(
             systemImage: "film.stack",
             title: state.category.emptyTitle,
             message: .moviesEmptyMessage,
-            primary: state.category == .nowPlaying ? nil : .init(title: .actionShowNowPlaying) {
-                send(MovieListIntentSelectCategory(category: .nowPlaying))
-            }
+            primary: isNowPlaying
+                ? .init(title: .actionTryAgain) { send(MovieListIntentRefresh.shared) }
+                : .init(title: .actionShowNowPlaying) { send(MovieListIntentSelectCategory(category: .nowPlaying)) },
+            secondary: isNowPlaying ? nil : .init(title: .actionTryAgain) { send(MovieListIntentRefresh.shared) }
         )
-    }
-
-    /// Spans every grid column.
-    private func fullWidth(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .frame(maxWidth: .infinity)
-            .gridCellColumns(columns.count)
-    }
-
-    /// Spans every column and fills most of the screen, centring a full-screen state below the picker.
-    private func fullScreen(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .center) { length, _ in length * 0.7 }
-            .gridCellColumns(columns.count)
-    }
-}
-
-/// The pinned category filter.
-private struct CategoryPicker: View {
-    let selection: MovieCategory
-    let onSelect: @MainActor (MovieCategory) -> Void
-
-    var body: some View {
-        Picker(selection: Binding(get: { selection }, set: { onSelect($0) })) {
-            ForEach(MovieCategory.displayOrder, id: \.self) { category in
-                Text(category.title).tag(category)
-            }
-        } label: {
-            Text(.moviesCategoryPicker)
-        }
-        .pickerStyle(.segmented)
-        .padding(.vertical, Theme.Spacing.s)
-        .background(Theme.Palette.background)
     }
 }

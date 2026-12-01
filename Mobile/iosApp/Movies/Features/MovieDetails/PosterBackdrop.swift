@@ -1,0 +1,18 @@
+import SwiftUI
+
+/// A heavily blurred, faded copy of the poster behind the details content.
+struct PosterBackdrop: View {
+    let url: String?
+
+    var body: some View {
+        GeometryReader { proxy in
+            PosterImage(url: url, cornerRadius: 0)
+                .frame(width: proxy.size.width)
+                .blur(radius: Theme.Backdrop.blurRadius)
+                .opacity(Theme.Backdrop.opacity)
+                .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .center))
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}

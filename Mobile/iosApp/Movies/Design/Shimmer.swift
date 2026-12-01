@@ -9,25 +9,33 @@ private struct Shimmer: ViewModifier {
         content
             .overlay {
                 if !reduceMotion {
-                    GeometryReader { proxy in
-                        LinearGradient(
-                            colors: [.clear, Theme.Palette.skeletonHighlight.opacity(0.9), .clear],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: proxy.size.width * 0.6)
-                        .offset(x: phase * proxy.size.width * 1.6)
-                    }
-                    .mask(content)
-                    .allowsHitTesting(false)
+                    highlight(masking: content)
                 }
             }
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.linear(duration: Theme.Motion.shimmerDuration).repeatForever(autoreverses: false)) {
-                    phase = 1
-                }
-            }
+            .onAppear(perform: startAnimating)
+    }
+
+    private func highlight(masking content: Content) -> some View {
+        GeometryReader { proxy in
+            LinearGradient(
+                colors: [
+                    .clear, Theme.Palette.skeletonHighlight.opacity(Theme.Motion.shimmerHighlightOpacity), .clear,
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: proxy.size.width * Theme.Motion.shimmerBandWidth)
+            .offset(x: phase * proxy.size.width * Theme.Motion.shimmerTravel)
+        }
+        .mask(content)
+        .allowsHitTesting(false)
+    }
+
+    private func startAnimating() {
+        guard !reduceMotion else { return }
+        withAnimation(.linear(duration: Theme.Motion.shimmerDuration).repeatForever(autoreverses: false)) {
+            phase = 1
+        }
     }
 }
 

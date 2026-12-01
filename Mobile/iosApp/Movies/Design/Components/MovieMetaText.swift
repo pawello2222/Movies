@@ -23,7 +23,7 @@ struct MovieMetaText: View {
                     Text(verbatim: year)
                 }
                 if movie.yearText != nil, movie.hasRating {
-                    Text(verbatim: "·")
+                    Text(.metaSeparator)
                 }
                 if movie.hasRating {
                     Label {
@@ -34,30 +34,6 @@ struct MovieMetaText: View {
                     .labelStyle(CompactLabelStyle())
                 }
             }
-        }
-    }
-}
-
-extension Movie {
-    /// A VoiceOver summary: "Dune, 2024, Rated 7.8 out of 10".
-    var accessibilitySummary: Text {
-        var parts = [Text(verbatim: title)]
-        if isUnreleased(), let date = releaseDate {
-            parts.append(Text(.movieReleaseAccessibility(date.displayText)))
-        } else {
-            if let year = yearText { parts.append(Text(verbatim: year)) }
-            if hasRating { parts.append(Text(.movieRatingAccessibility(ratingText))) }
-        }
-        return parts.dropFirst().reduce(parts[0]) { $0 + Text(verbatim: ", ") + $1 }
-    }
-}
-
-/// Icon and title with a tight gap, for inline metadata.
-struct CompactLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: Theme.Spacing.xxs) {
-            configuration.icon.imageScale(.small)
-            configuration.title
         }
     }
 }

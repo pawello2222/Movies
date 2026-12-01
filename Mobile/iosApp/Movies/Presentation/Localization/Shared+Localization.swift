@@ -30,6 +30,7 @@ extension DataError {
         case .unauthorized: .errorMessageUnauthorized
         case .notConfigured: .errorMessageNotConfigured
         case .server: .errorMessageServer
+        case .storage: .errorMessageStorage
         case .notFound, .client, .serialization, .unknown: .errorMessageGeneric
         }
     }

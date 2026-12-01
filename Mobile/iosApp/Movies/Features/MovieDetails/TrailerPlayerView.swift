@@ -1,6 +1,6 @@
+import AVFoundation
 import Shared
 import SwiftUI
-import WebKit
 
 /// Plays a YouTube trailer in an embedded player, with a fallback to the YouTube app or website.
 struct TrailerPlayerView: View {
@@ -8,61 +8,82 @@ struct TrailerPlayerView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @State private var phase: YouTubePlayerView.Phase = .loading
 
     var body: some View {
         NavigationStack {
-            YouTubeEmbed(embedURL: trailer.embedUrl)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            player
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.black)
-                .navigationTitle(Text(verbatim: trailer.name.isEmpty ? String(localized: .trailerTitle) : trailer.name))
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button { dismiss() } label: { Text(.actionDone) }
-                    }
-                    ToolbarItem(placement: .bottomBar) {
-                        if let url = URL(string: trailer.watchUrl) {
-                            Button { openURL(url) } label: {
-                                Label { Text(.trailerOpenYoutube) } icon: { Image(systemName: "arrow.up.right.square") }
-                            }
-                        }
-                    }
-                }
+                .toolbar { toolbar }
         }
         .preferredColorScheme(.dark)
-    }
-}
-
-private struct YouTubeEmbed: UIViewRepresentable {
-    let embedURL: String
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.allowsInlineMediaPlayback = true
-        configuration.mediaTypesRequiringUserActionForPlayback = []
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.isOpaque = false
-        webView.backgroundColor = .black
-        webView.scrollView.isScrollEnabled = false
-        return webView
+        .onAppear(perform: activatePlaybackAudio)
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        guard context.coordinator.loadedURL != embedURL else { return }
-        context.coordinator.loadedURL = embedURL
-        // YouTube requires an identifiable origin for embeds; the app's bundle id serves as the referrer.
-        let html = """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-        <style>html,body{margin:0;height:100%;background:#000}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
-        </head><body><iframe src="\(embedURL)" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>
-        """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://com.tersacore.movies"))
+    private var title: Text {
+        trailer.name.isEmpty ? Text(.trailerTitle) : Text(verbatim: trailer.name)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    @ViewBuilder
+    private var player: some View {
+        ZStack {
+            YouTubePlayerView(embedURL: trailer.embedUrl, phase: $phase) { openExternally($0) }
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .opacity(phase == .failed ? 0 : 1)
+            switch phase {
+            case .loading:
+                ProgressView().tint(.white).accessibilityLabel(Text(.trailerLoading))
+            case .failed:
+                StateView(
+                    systemImage: "play.slash",
+                    title: .trailerErrorTitle,
+                    message: .trailerErrorMessage,
+                    primary: .init(title: .trailerOpenYoutube) { openExternally(URL(string: trailer.watchUrl)) }
+                )
+            case .ready:
+                EmptyView()
+            }
+        }
+    }
 
-    final class Coordinator {
-        var loadedURL: String?
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button {
+                dismiss()
+            } label: {
+                Text(.actionDone)
+            }
+        }
+        ToolbarItem(placement: .bottomBar) {
+            Button {
+                openExternally(URL(string: trailer.watchUrl))
+            } label: {
+                Label {
+                    Text(.trailerOpenYoutube)
+                } icon: {
+                    Image(systemName: "arrow.up.right.square")
+                }
+            }
+        }
+    }
+
+    private func openExternally(_ url: URL?) {
+        guard let url else { return }
+        openURL(url)
+    }
+
+    /// Lets trailer audio play even with the Ring/Silent switch set to silent, like any video app.
+    private func activatePlaybackAudio() {
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        } catch {
+            Log.trailer.error(
+                "Setting the playback audio category failed: \(error.localizedDescription, privacy: .public)"
+            )
+        }
     }
 }

@@ -5,6 +5,11 @@
 // sources are configured (see Mobile/README.md).
 
 TMDB_ACCESS_TOKEN =
-BACKEND_BASE_URL = http:/$()/localhost:8080
+
+// Debug simulator builds default to the Docker Compose backend on this Mac; Release and device builds have no
+// default. Secrets.xcconfig overrides BACKEND_BASE_URL for every configuration.
+DEFAULT_BACKEND_BASE_URL =
+DEFAULT_BACKEND_BASE_URL[config=Debug][sdk=iphonesimulator*] = http:/$()/localhost:8080
+BACKEND_BASE_URL = $(DEFAULT_BACKEND_BASE_URL)
 
 #include? "Secrets.xcconfig"

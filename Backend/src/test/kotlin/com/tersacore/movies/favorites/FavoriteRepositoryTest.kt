@@ -1,0 +1,81 @@
+package com.tersacore.movies.favorites
+
+import com.tersacore.movies.support.TestcontainersConfiguration
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatExceptionOfType
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.context.annotation.Import
+import org.springframework.dao.DuplicateKeyException
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+@DataJdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(TestcontainersConfiguration::class)
+class FavoriteRepositoryTest(@Autowired private val repository: FavoriteRepository) {
+
+    private val userId = UUID.randomUUID()
+
+    @Test
+    fun `inserts and reads a favorite`() {
+        val favorite = favorite(movieId = 550, createdAt = Instant.parse("2026-12-01T10:15:30.123456Z"))
+
+        repository.insert(favorite)
+
+        assertThat(repository.findById(favorite.id)).isEqualTo(favorite)
+        assertThat(repository.existsById(favorite.id)).isTrue()
+        assertThat(repository.existsById(FavoriteId(UUID.randomUUID(), 550))).isFalse()
+    }
+
+    @Test
+    fun `keeps nullable snapshot fields`() {
+        val favorite = favorite(movieId = 1).copy(posterPath = null, releaseDate = null)
+
+        repository.insert(favorite)
+
+        assertThat(repository.findById(favorite.id)).isEqualTo(favorite)
+    }
+
+    @Test
+    fun `lists a user's favorites newest first`() {
+        val older = favorite(movieId = 1, createdAt = Instant.parse("2026-01-01T00:00:00Z"))
+        val newest = favorite(movieId = 2, createdAt = Instant.parse("2026-03-01T00:00:00Z"))
+        val middle = favorite(movieId = 3, createdAt = Instant.parse("2026-02-01T00:00:00Z"))
+        val otherUser = favorite(movieId = 4).copy(id = FavoriteId(UUID.randomUUID(), 4))
+        listOf(older, newest, middle, otherUser).forEach(repository::insert)
+
+        assertThat(repository.findAllByUserIdNewestFirst(userId)).containsExactly(newest, middle, older)
+    }
+
+    @Test
+    fun `deletes only the matching favorite`() {
+        repository.insert(favorite(movieId = 1))
+        repository.insert(favorite(movieId = 2))
+
+        assertThat(repository.deleteByUserIdAndMovieId(userId, 1)).isTrue()
+        assertThat(repository.deleteByUserIdAndMovieId(userId, 1)).isFalse()
+        assertThat(repository.findAllByUserIdNewestFirst(userId).map { it.id.movieId }).containsExactly(2)
+    }
+
+    @Test
+    fun `primary key rejects a duplicate favorite`() {
+        repository.insert(favorite(movieId = 550))
+
+        assertThatExceptionOfType(DuplicateKeyException::class.java)
+            .isThrownBy { repository.insert(favorite(movieId = 550).copy(title = "Again")) }
+    }
+
+    private fun favorite(movieId: Int, createdAt: Instant = Instant.parse("2026-12-01T10:00:00Z")) =
+        Favorite(
+            id = FavoriteId(userId, movieId),
+            title = "Movie $movieId",
+            posterPath = "/poster-$movieId.jpg",
+            releaseDate = LocalDate.of(1999, 10, 15),
+            voteAverage = 8.4,
+            createdAt = createdAt,
+        )
+}

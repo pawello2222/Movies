@@ -1,0 +1,13 @@
+# The image only needs the Gradle build inputs.
+.env
+.env.*
+.gradle/
+.kotlin/
+.idea/
+*.iml
+build/
+openapi/
+compose.yaml
+Dockerfile
+.dockerignore
+*.md

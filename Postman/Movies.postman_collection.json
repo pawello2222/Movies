@@ -1,0 +1,610 @@
+{
+  "info": {
+    "name": "Movies API",
+    "description": "Exercises the Movies backend (`/api/v1`). Select the **Movies (local)** environment, start the backend with `docker compose up --build` in `Backend/`, then run the collection.\n\nThe happy path and the unknown-movie check call TMDB, so the backend needs a valid `TMDB_API_KEY`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Happy path",
+      "description": "List now playing → details of the first movie → add it to favorites → list favorites → remove it.",
+      "item": [
+        {
+          "name": "List now playing movies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const page = pm.response.json();",
+                  "",
+                  "pm.test(\"Returns the first page with movies\", () => {",
+                  "    pm.expect(page.page).to.eql(1);",
+                  "    pm.expect(page.totalPages).to.be.within(1, 500);",
+                  "    pm.expect(page.totalResults).to.be.a(\"number\");",
+                  "    pm.expect(page.results).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Movies have the summary fields and absolute image URLs\", () => {",
+                  "    const movie = page.results[0];",
+                  "    pm.expect(movie.id).to.be.a(\"number\");",
+                  "    pm.expect(movie.title).to.be.a(\"string\");",
+                  "    pm.expect(movie).to.have.all.keys(\"id\", \"title\", \"overview\", \"releaseDate\", \"voteAverage\", \"voteCount\", \"posterUrl\", \"backdropUrl\");",
+                  "    if (movie.posterUrl !== null) pm.expect(movie.posterUrl).to.match(/^https:\\/\\/.+\\/w500\\//);",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set(\"movieId\", page.results[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/movies?category=now_playing&page=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "movies"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "now_playing"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Lists the first page of now playing movies and captures the first movie's id as `movieId`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get details of the first movie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const movie = pm.response.json();",
+                  "",
+                  "pm.test(\"Returns the captured movie with details\", () => {",
+                  "    pm.expect(movie.id).to.eql(Number(pm.collectionVariables.get(\"movieId\")));",
+                  "    pm.expect(movie.title).to.be.a(\"string\");",
+                  "    pm.expect(movie.genres).to.be.an(\"array\");",
+                  "    pm.expect(movie).to.have.property(\"runtime\");",
+                  "    pm.expect(movie).to.have.property(\"tagline\");",
+                  "});",
+                  "",
+                  "pm.test(\"Trailer is null or a playable YouTube video\", () => {",
+                  "    if (movie.trailer === null) return;",
+                  "    pm.expect(movie.trailer.site).to.eql(\"YouTube\");",
+                  "    pm.expect(movie.trailer.url).to.eql(`https://www.youtube.com/watch?v=${movie.trailer.key}`);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/movies/{{movieId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "movies",
+                "{{movieId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Add the movie to favorites",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Make the scenario repeatable: remove the movie first if an earlier run left it behind (204 or 404 are both fine).",
+                  "pm.sendRequest({",
+                  "    url: `${pm.environment.get(\"baseUrl\")}/api/v1/users/${pm.environment.get(\"userId\")}/favorites` + \"/\" + pm.collectionVariables.get(\"movieId\"),",
+                  "    method: \"DELETE\"",
+                  "}, (error) => {",
+                  "    if (error) console.warn(\"Cleanup before adding failed\", error);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "",
+                  "const movieId = Number(pm.collectionVariables.get(\"movieId\"));",
+                  "",
+                  "pm.test(\"Location points to the new favorite\", () => {",
+                  "    const location = pm.response.headers.get(\"Location\");",
+                  "    pm.expect(location).to.eql(`/api/v1/users/${pm.environment.get(\"userId\")}/favorites/${movieId}`);",
+                  "});",
+                  "",
+                  "pm.test(\"Body is the favorite with its snapshot\", () => {",
+                  "    const favorite = pm.response.json();",
+                  "    pm.expect(favorite.movieId).to.eql(movieId);",
+                  "    pm.expect(favorite.title).to.be.a(\"string\");",
+                  "    pm.expect(favorite.voteAverage).to.be.a(\"number\");",
+                  "    pm.expect(new Date(favorite.addedAt).toString()).to.not.eql(\"Invalid Date\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId}}/favorites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId}}",
+                "favorites"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"movieId\": {{movieId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List favorites contains the movie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const favorites = pm.response.json();",
+                  "const movieId = Number(pm.collectionVariables.get(\"movieId\"));",
+                  "",
+                  "pm.test(\"The new favorite is listed first (newest first)\", () => {",
+                  "    pm.expect(favorites).to.be.an(\"array\").that.is.not.empty;",
+                  "    pm.expect(favorites[0].movieId).to.eql(movieId);",
+                  "});",
+                  "",
+                  "pm.test(\"Favorites have the snapshot fields\", () => {",
+                  "    pm.expect(favorites[0]).to.have.all.keys(\"movieId\", \"title\", \"posterUrl\", \"releaseDate\", \"voteAverage\", \"addedAt\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId}}/favorites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId}}",
+                "favorites"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Remove the favorite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));",
+                  "",
+                  "pm.test(\"Body is empty\", () => pm.expect(pm.response.text()).to.be.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId}}/favorites/{{movieId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId}}",
+                "favorites",
+                "{{movieId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Errors",
+      "description": "Every error is an RFC 9457 problem with `application/problem+json`.",
+      "item": [
+        {
+          "name": "Invalid category is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Body is an RFC 9457 problem\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(pm.response.code);",
+                  "    pm.expect(problem.title).to.be.a(\"string\");",
+                  "    pm.expect(problem.detail).to.be.a(\"string\");",
+                  "    pm.expect(problem.instance).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"errors[] names the category parameter\", () => {",
+                  "    const [error] = pm.response.json().errors;",
+                  "    pm.expect(error.field).to.eql(\"category\");",
+                  "    pm.expect(error.message).to.include(\"now_playing\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/movies?category=popular",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "movies"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "popular"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Unknown movie is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "",
+                  "pm.test(\"Body is an RFC 9457 problem\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(pm.response.code);",
+                  "    pm.expect(problem.title).to.be.a(\"string\");",
+                  "    pm.expect(problem.detail).to.be.a(\"string\");",
+                  "    pm.expect(problem.instance).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"Detail names the movie id\", () => pm.expect(pm.response.json().detail).to.include(\"999999999\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/movies/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "movies",
+                "999999999"
+              ]
+            },
+            "description": "Needs a valid TMDB key on the server: with an invalid key the API answers 502."
+          },
+          "response": []
+        },
+        {
+          "name": "Duplicate favorite is 409",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Add the movie first (201, or 409 if it is already there), so the request itself is a duplicate.",
+                  "pm.sendRequest({",
+                  "    ...{",
+                  "    url: `${pm.environment.get(\"baseUrl\")}/api/v1/users/${pm.environment.get(\"userId\")}/favorites` + \"\",",
+                  "    method: \"POST\"",
+                  "},",
+                  "    header: { \"Content-Type\": \"application/json\" },",
+                  "    body: { mode: \"raw\", raw: JSON.stringify({ movieId: 550 }) }",
+                  "}, (error, response) => {",
+                  "    if (error) console.warn(\"Adding the first copy failed\", error);",
+                  "    else if (![201, 409].includes(response.code)) console.warn(\"Unexpected status when adding the first copy\", response.code);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test(\"Body is an RFC 9457 problem\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(pm.response.code);",
+                  "    pm.expect(problem.title).to.be.a(\"string\");",
+                  "    pm.expect(problem.detail).to.be.a(\"string\");",
+                  "    pm.expect(problem.instance).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"Detail names the movie\", () => pm.expect(pm.response.json().detail).to.include(\"550\"));",
+                  "",
+                  "// Clean up the favorite added by the pre-request script.",
+                  "pm.sendRequest({",
+                  "    url: `${pm.environment.get(\"baseUrl\")}/api/v1/users/${pm.environment.get(\"userId\")}/favorites` + \"/550\",",
+                  "    method: \"DELETE\"",
+                  "}, (error) => {",
+                  "    if (error) console.warn(\"Cleanup after the duplicate test failed\", error);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId}}/favorites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId}}",
+                "favorites"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"movieId\": 550\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Adds movie 550 first, so it needs a valid TMDB key on the server (with an invalid key both calls answer 502)."
+          },
+          "response": []
+        },
+        {
+          "name": "Remove non-favorite is 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "",
+                  "pm.test(\"Body is an RFC 9457 problem\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(pm.response.code);",
+                  "    pm.expect(problem.title).to.be.a(\"string\");",
+                  "    pm.expect(problem.detail).to.be.a(\"string\");",
+                  "    pm.expect(problem.instance).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"Detail says the movie is not a favorite\", () => pm.expect(pm.response.json().detail).to.include(\"is not a favorite\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId}}/favorites/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId}}",
+                "favorites",
+                "1"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Invalid userId is 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Body is an RFC 9457 problem\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(pm.response.code);",
+                  "    pm.expect(problem.title).to.be.a(\"string\");",
+                  "    pm.expect(problem.detail).to.be.a(\"string\");",
+                  "    pm.expect(problem.instance).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"errors[] names the userId parameter\", () => {",
+                  "    const [error] = pm.response.json().errors;",
+                  "    pm.expect(error.field).to.eql(\"userId\");",
+                  "    pm.expect(error.message).to.eql(\"must be a valid UUID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/not-a-uuid/favorites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "not-a-uuid",
+                "favorites"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "movieId",
+      "value": "550",
+      "type": "string",
+      "description": "Captured from the first now playing movie."
+    }
+  ]
+}

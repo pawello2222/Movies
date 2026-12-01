@@ -1,0 +1,605 @@
+openapi: 3.1.0
+info:
+  description: |-
+    Backend of the Movies app: browse TMDB movie categories, read movie details with trailers,
+    and keep per-user favorites.
+
+    * Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem (`application/problem+json`).
+    * Users are anonymous: the app creates a UUID on first launch and uses it in favorites paths. There is no authentication.
+    * Movie lists are cached for 10 minutes and movie details for 1 hour.
+  license:
+    name: Movie data from TMDB
+    url: https://www.themoviedb.org
+  title: Movies API
+  version: v1
+servers:
+- description: Local (Docker Compose)
+  url: http://localhost:8080
+tags:
+- description: "Movie catalog, proxied from TMDB and cached."
+  name: Movies
+- description: "A user's favorite movies, stored in PostgreSQL."
+  name: Favorites
+paths:
+  /api/v1/movies:
+    get:
+      description: "Returns one page of a TMDB category. Responses are cached for\
+        \ 10 minutes per category, page and language."
+      operationId: listMovies
+      parameters:
+      - description: "Movie category, case-insensitive."
+        example: now_playing
+        in: query
+        name: category
+        required: true
+        schema:
+          type: string
+          enum:
+          - now_playing
+          - upcoming
+          - top_rated
+      - description: "1-based page number, up to 500."
+        example: 1
+        in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 1
+          maximum: 500
+          minimum: 1
+      - description: TMDB language tag.
+        example: en-US
+        in: query
+        name: language
+        required: false
+        schema:
+          type: string
+          default: en-US
+          pattern: "^[a-z]{2}(-[A-Z]{2})?$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoviePageDto"
+          description: The requested page.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+      summary: List movies in a category
+      tags:
+      - Movies
+  /api/v1/movies/{movieId}:
+    get:
+      description: "Returns one movie with runtime, genres, tagline and its best YouTube\
+        \ trailer (an official trailer, then any trailer, then a teaser). Cached for\
+        \ 1 hour per movie and language."
+      operationId: getMovie
+      parameters:
+      - description: TMDB movie id.
+        example: 550
+        in: path
+        name: movieId
+        required: true
+        schema:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+      - description: TMDB language tag.
+        example: en-US
+        in: query
+        name: language
+        required: false
+        schema:
+          type: string
+          default: en-US
+          pattern: "^[a-z]{2}(-[A-Z]{2})?$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieDetailsDto"
+          description: The movie.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/MovieNotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+      summary: Get movie details
+      tags:
+      - Movies
+  /api/v1/users/{userId}/favorites:
+    get:
+      description: "Returns the user's favorites, newest first. Unknown users have\
+        \ none."
+      operationId: listFavorites
+      parameters:
+      - description: Anonymous user id (a UUID the app creates on first launch).
+        example: 3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b
+        in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FavoriteDto"
+          description: The user's favorites.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+      summary: List favorites
+      tags:
+      - Favorites
+    post:
+      description: "Adds a movie to the user's favorites, storing a snapshot of its\
+        \ title, poster, release date and rating. Adding a movie twice is answered\
+        \ with 409, which clients can treat as success."
+      operationId: addFavorite
+      parameters:
+      - description: Anonymous user id (a UUID the app creates on first launch).
+        example: 3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b
+        in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddFavoriteRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FavoriteDto"
+          description: The movie was added.
+          headers:
+            Location:
+              description: Path of the new favorite.
+              schema:
+                type: string
+                format: uri-reference
+              style: simple
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/MovieNotFound"
+        "409":
+          $ref: "#/components/responses/FavoriteConflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+      summary: Add a favorite
+      tags:
+      - Favorites
+  /api/v1/users/{userId}/favorites/{movieId}:
+    delete:
+      description: Removes a movie from the user's favorites. Removing a movie that
+        isn't a favorite is answered with 404.
+      operationId: removeFavorite
+      parameters:
+      - description: Anonymous user id (a UUID the app creates on first launch).
+        example: 3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b
+        in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: TMDB movie id.
+        example: 550
+        in: path
+        name: movieId
+        required: true
+        schema:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+      responses:
+        "204":
+          description: The movie was removed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/FavoriteNotFound"
+      summary: Remove a favorite
+      tags:
+      - Favorites
+components:
+  responses:
+    BadGateway:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: The movie catalog (TMDB) is currently unavailable.
+                instance: /api/v1/movies/550
+                status: 502
+                title: Bad Gateway
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: TMDB failed or rejected the request (for example because of an
+        invalid API key).
+    BadRequest:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: One or more values are invalid.
+                errors:
+                - field: category
+                  message: "must be one of: now_playing, upcoming, top_rated"
+                instance: /api/v1/movies
+                status: 400
+                title: Bad Request
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: Invalid input. `errors` lists each invalid field or parameter.
+    FavoriteConflict:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: Movie 550 is already a favorite of user 3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b.
+                instance: /api/v1/users/3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b/favorites
+                status: 409
+                title: Conflict
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: The movie is already a favorite of this user.
+    FavoriteNotFound:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: Movie 550 is not a favorite of user 3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b.
+                instance: /api/v1/users/3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b/favorites/550
+                status: 404
+                title: Not Found
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: The movie is not a favorite of this user.
+    GatewayTimeout:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: The movie catalog (TMDB) did not respond in time.
+                instance: /api/v1/movies/550
+                status: 504
+                title: Gateway Timeout
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: TMDB did not respond in time.
+    MovieNotFound:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: No movie exists with id 999999999.
+                instance: /api/v1/movies/999999999
+                status: 404
+                title: Not Found
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: TMDB has no movie with this id.
+  schemas:
+    AddFavoriteRequest:
+      type: object
+      description: Adds a movie to the user's favorites.
+      properties:
+        movieId:
+          type: integer
+          format: int32
+          description: TMDB movie id.
+          example: 550
+          exclusiveMinimum: 0
+      required:
+      - movieId
+    FavoriteDto:
+      type: object
+      description: "A favorite movie, with the movie details captured when it was\
+        \ added."
+      properties:
+        addedAt:
+          type: string
+          format: date-time
+          description: When the movie was added.
+          example: 2026-12-01T10:15:30.123456Z
+        movieId:
+          type: integer
+          format: int32
+          description: TMDB movie id.
+          example: 550
+        posterUrl:
+          type:
+          - string
+          - "null"
+          format: uri
+          description: "Absolute poster URL (w500), or null when there is no poster."
+          example: https://image.tmdb.org/t/p/w500/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg
+        releaseDate:
+          type:
+          - string
+          - "null"
+          format: date
+          description: "Release date, or null when unknown."
+          example: 1999-10-15
+        title:
+          type: string
+          example: Fight Club
+        voteAverage:
+          type: number
+          format: double
+          description: Average rating from 0 to 10.
+          example: 8.4
+      required:
+      - addedAt
+      - movieId
+      - title
+      - voteAverage
+    FieldViolation:
+      type: object
+      description: A single invalid field or parameter.
+      properties:
+        field:
+          type: string
+          description: Name of the invalid body field or request parameter.
+          example: movieId
+        message:
+          type: string
+          description: Why the value was rejected.
+          example: must be greater than 0
+      required:
+      - field
+      - message
+    MovieDetailsDto:
+      type: object
+      description: "Full details of one movie, including its best trailer."
+      properties:
+        backdropUrl:
+          type:
+          - string
+          - "null"
+          format: uri
+          description: "Absolute backdrop URL (w1280), or null when there is no backdrop."
+          example: https://image.tmdb.org/t/p/w1280/hZkgoQYus5vegHoetLkCJzb17zJ.jpg
+        genres:
+          type: array
+          description: Genre names.
+          example:
+          - Drama
+          - Thriller
+          items:
+            type: string
+        id:
+          type: integer
+          format: int32
+          description: TMDB movie id.
+          example: 550
+        overview:
+          type: string
+          description: Plot summary; empty when TMDB has none.
+          example: A ticking-time-bomb insomniac and a slippery soap salesman…
+        posterUrl:
+          type:
+          - string
+          - "null"
+          format: uri
+          description: "Absolute poster URL (w500), or null when there is no poster."
+          example: https://image.tmdb.org/t/p/w500/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg
+        releaseDate:
+          type:
+          - string
+          - "null"
+          format: date
+          description: "Release date, or null when unknown."
+          example: 1999-10-15
+        runtime:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Runtime in minutes, or null when unknown."
+          example: 139
+        tagline:
+          type:
+          - string
+          - "null"
+          description: "Tagline, or null when there is none."
+          example: Mischief. Mayhem. Soap.
+        title:
+          type: string
+          example: Fight Club
+        trailer:
+          description: "Best available trailer, or null when there is none."
+          oneOf:
+          - $ref: "#/components/schemas/TrailerDto"
+          - type: "null"
+        voteAverage:
+          type: number
+          format: double
+          description: Average rating from 0 to 10.
+          example: 8.4
+        voteCount:
+          type: integer
+          format: int32
+          description: Number of ratings.
+          example: 30126
+      required:
+      - genres
+      - id
+      - overview
+      - title
+      - voteAverage
+      - voteCount
+    MoviePageDto:
+      type: object
+      description: One page of a movie category.
+      properties:
+        page:
+          type: integer
+          format: int32
+          description: 1-based page number.
+          example: 1
+        results:
+          type: array
+          description: "Movies on this page, in TMDB order."
+          items:
+            $ref: "#/components/schemas/MovieSummaryDto"
+        totalPages:
+          type: integer
+          format: int32
+          description: "Number of pages available, at most 500."
+          example: 42
+        totalResults:
+          type: integer
+          format: int32
+          description: Number of movies in the category.
+          example: 836
+      required:
+      - page
+      - results
+      - totalPages
+      - totalResults
+    MovieSummaryDto:
+      type: object
+      description: A movie as shown in lists.
+      properties:
+        backdropUrl:
+          type:
+          - string
+          - "null"
+          format: uri
+          description: "Absolute backdrop URL (w1280), or null when there is no backdrop."
+          example: https://image.tmdb.org/t/p/w1280/hZkgoQYus5vegHoetLkCJzb17zJ.jpg
+        id:
+          type: integer
+          format: int32
+          description: TMDB movie id.
+          example: 550
+        overview:
+          type: string
+          description: Plot summary; empty when TMDB has none.
+          example: A ticking-time-bomb insomniac and a slippery soap salesman…
+        posterUrl:
+          type:
+          - string
+          - "null"
+          format: uri
+          description: "Absolute poster URL (w500), or null when there is no poster."
+          example: https://image.tmdb.org/t/p/w500/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg
+        releaseDate:
+          type:
+          - string
+          - "null"
+          format: date
+          description: "Release date, or null when unknown."
+          example: 1999-10-15
+        title:
+          type: string
+          example: Fight Club
+        voteAverage:
+          type: number
+          format: double
+          description: Average rating from 0 to 10.
+          example: 8.4
+        voteCount:
+          type: integer
+          format: int32
+          description: Number of ratings.
+          example: 30126
+      required:
+      - id
+      - overview
+      - title
+      - voteAverage
+      - voteCount
+    Problem:
+      type: object
+      description: An RFC 9457 problem. Every error response uses this shape with
+        `application/problem+json`.
+      properties:
+        detail:
+          type: string
+          description: Human-readable explanation.
+          example: No movie exists with id 999999999.
+        errors:
+          type: array
+          description: Invalid fields or parameters; present on 400 responses.
+          items:
+            $ref: "#/components/schemas/FieldViolation"
+        instance:
+          type: string
+          format: uri-reference
+          description: Request path.
+          example: /api/v1/movies/999999999
+        status:
+          type: integer
+          format: int32
+          description: HTTP status code.
+          example: 404
+        title:
+          type: string
+          description: HTTP status phrase.
+          example: Not Found
+        type:
+          type: string
+          format: uri
+          description: "Problem type URI. This API omits it, which means `about:blank`."
+      required:
+      - detail
+      - instance
+      - status
+      - title
+    TrailerDto:
+      type: object
+      description: A playable trailer.
+      properties:
+        key:
+          type: string
+          description: Video id on the host.
+          example: O-b2VfmmbyA
+        name:
+          type: string
+          example: "Fight Club | #TBT Trailer | 20th Century FOX"
+        site:
+          type: string
+          description: Video host. Always YouTube today.
+          example: YouTube
+        url:
+          type: string
+          format: uri
+          description: Watch URL.
+          example: https://www.youtube.com/watch?v=O-b2VfmmbyA
+      required:
+      - key
+      - name
+      - site
+      - url

@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: movies-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/movies}
+    username: ${DB_USERNAME:movies}
+    password: ${DB_PASSWORD:movies}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+tmdb:
+  # TMDB v4 read access token (https://www.themoviedb.org/settings/api). Startup fails when it is blank.
+  api-key: ${TMDB_API_KEY:}
+  base-url: https://api.themoviedb.org/3
+  image-base-url: https://image.tmdb.org/t/p
+  connect-timeout: 2s
+  read-timeout: 5s
+
+movies:
+  cache:
+    movie-lists:
+      ttl: 10m
+      maximum-size: 1000
+    movie-details:
+      ttl: 1h
+      maximum-size: 5000
+
+springdoc:
+  # The docs are part of this service's public surface, so they stay on in every environment.
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+  default-produces-media-type: application/json
+  paths-to-match: /api/**
+  override-with-generic-response: false
+  writer-with-order-by-keys: true
+  writer-with-default-pretty-printer: true

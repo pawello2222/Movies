@@ -1,0 +1,3 @@
+# Test-only overrides. Tests never call the real TMDB API, so a placeholder token is enough.
+tmdb:
+  api-key: test-token

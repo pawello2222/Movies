@@ -31,6 +31,14 @@ final class StoreHost<State: AnyObject, Intent: AnyObject> {
         }
     }
 
+    /// Suspends until the store's state satisfies `predicate` (used to end pull-to-refresh).
+    func waitUntil(_ predicate: (State) -> Bool) async {
+        if predicate(state) { return }
+        for await newState in stateFlow where predicate(newState) {
+            return
+        }
+    }
+
     func send(_ intent: Intent) {
         dispatchIntent(intent)
     }

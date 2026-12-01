@@ -5,15 +5,18 @@ import Shared
 @MainActor
 final class AppEnvironment {
     let graph: MoviesGraph
+    let posterPipeline: PosterPipeline
     private let networkMonitor: NetworkMonitor
 
-    init(graph: MoviesGraph, networkMonitor: NetworkMonitor) {
+    init(graph: MoviesGraph, posterPipeline: PosterPipeline, networkMonitor: NetworkMonitor) {
         self.graph = graph
+        self.posterPipeline = posterPipeline
         self.networkMonitor = networkMonitor
         networkMonitor.start { [graph] isOnline in
             graph.connectivity.update(isOnline: isOnline)
         }
         graph.start()
+        Task { await posterPipeline.removeExpiredFiles() }
     }
 
     static func live(bundle: Bundle = .main) -> AppEnvironment {
@@ -22,7 +25,11 @@ final class AppEnvironment {
             tmdbAccessToken: bundle.configurationValue(forKey: "MoviesTMDBAccessToken"),
             language: "en-US"
         )
-        return AppEnvironment(graph: createMoviesGraph(config: config), networkMonitor: NetworkMonitor())
+        return AppEnvironment(
+            graph: createMoviesGraph(config: config),
+            posterPipeline: PosterPipeline(directory: PosterPipeline.defaultDirectory()),
+            networkMonitor: NetworkMonitor()
+        )
     }
 }
 

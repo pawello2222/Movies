@@ -1,0 +1,10 @@
+// Shared build configuration for the Movies app target.
+//
+// Runtime secrets live in Secrets.xcconfig (gitignored). Copy Secrets.example.xcconfig to Secrets.xcconfig and fill
+// it in. The include is optional (#include?), so the app still builds without it and simply runs with whatever data
+// sources are configured (see Mobile/README.md).
+
+TMDB_ACCESS_TOKEN =
+BACKEND_BASE_URL = http:/$()/localhost:8080
+
+#include? "Secrets.xcconfig"

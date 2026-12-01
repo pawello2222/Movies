@@ -9,7 +9,7 @@ A native SwiftUI iOS app on a shared Kotlin Multiplatform core. It shows the lat
 | Networking | Ktor client (Darwin engine) with kotlinx.serialization |
 | Persistence | SQLDelight |
 | Swift ↔ Kotlin | SKIE (Flows → `AsyncSequence`, sealed types → Swift enums) |
-| Tests | 65 shared tests (JVM + iOS simulator) and 15 Swift Testing tests |
+| Tests | 92 shared tests (JVM + iOS simulator), 18 Swift Testing unit tests, 35 screen snapshots |
 
 ## Build & run
 
@@ -36,7 +36,7 @@ Choose the **Movies** scheme and an iPhone simulator, then press Run. A "Compile
 |---|---|---|
 | Backend URL + TMDB token (recommended) | Backend first, falling back to TMDB directly | "Limited" chip while on the fallback |
 | Backend URL only | Backend | Errors with retry when it's down; cached content stays |
-| TMDB token only | TMDB directly; favorites stay on device | "Limited" chip (favorites aren't backed up) |
+| TMDB token only | TMDB directly; favorites stay on device | None (TMDB is the intended source) |
 | Neither | Cache and favorites only | Setup message on the Movies tab |
 
 From the command line:
@@ -93,13 +93,30 @@ Mobile/
 
 ```bash
 cd Mobile
-./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test     # 65 tests, each target
+./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test     # 92 tests, each target
+./gradlew :shared:ktlintCheck                                # formatting, 120 columns
 ```
 
 ```bash
 cd Mobile/iosApp
 xcodebuild -project Movies.xcodeproj -scheme Movies -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
+xcrun swift-format lint -r Movies MoviesTests                # formatting, config in .swift-format
 ```
+
+### Snapshot tests
+
+`MoviesTests/Snapshots` renders every screen state from the shared `PreviewFixtures` (also used by Android) with
+[swift-snapshot-testing](https://github.com/pointfreeco/swift-snapshot-testing), a test-only dependency:
+- every list, details and favorites state in light and dark mode
+- the five screens whose layout changes most with text size, also at an accessibility text size
+
+The posters are deterministic gradients, and the test scheme pins the `en_US` locale. The reference images are in
+[`iosApp/SnapshotReferences`](iosApp/SnapshotReferences), at 2x and about 14 MB.
+
+- References depend on the simulator OS. Record and verify on **iPhone 18 Pro, iOS 27.2**; other runtimes render
+  slightly differently.
+- To re-record a screen, delete its PNG and run the tests twice. The first run records it (and fails); the second
+  compares against it.
 
 | Area | What's covered |
 |---|---|
@@ -108,7 +125,8 @@ xcodebuild -project Movies.xcodeproj -scheme Movies -destination 'platform=iOS S
 | Clients | Ktor `MockEngine`: request building, status → `DataError`, malformed or non-JSON bodies, transport failures, idempotent favorite writes |
 | Failover | Fallback, circuit open and cool-down, recovery, 404 not tripping, offline fail-fast |
 | Persistence & sync | In-memory SQLDelight on JVM and iOS: cache ordering and pruning, outbox push, pending deletes, rejected adds, pull merge and repair |
-| iOS | Poster cache hits, disk reuse, 1-day expiry, shared downloads, downsampling, HTTP errors, expired-file sweep; formatting; error copy mapping |
+| iOS | Poster cache: memory/disk hits, 1-day expiry, shared and cancelled downloads, non-image responses never cached, downsampling, expired-file sweep; formatting; accessibility summaries; error copy mapping |
+| Screens | Snapshot of every state: loading, loaded, upcoming, paging error, stale cache, empty, error, offline, limited mode, details, favorites |
 
 ## Limitations
 
@@ -116,7 +134,7 @@ xcodebuild -project Movies.xcodeproj -scheme Movies -destination 'platform=iOS S
 - **No accounts.** Favorites are tied to an anonymous per-install ID and don't sync between devices.
 - **English only.** The UI copy is in a string catalog, ready for translation. TMDB content is requested in `en-US`.
 - **iPhone only.** It works in portrait and landscape, but there's no dedicated iPad layout.
-- **No UI automation yet.** The flows were checked by hand on the simulator.
+- **No XCUITest flows.** Screens are covered by snapshots and logic by unit tests; end-to-end flows were checked by hand on iOS 27.2 and 18.5.
 - **No search, cast or reviews.** These are outside this scope.
 - **Android isn't built yet.** The shared module targets iOS and the JVM; the Android target arrives with the Compose app.
 

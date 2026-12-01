@@ -13,21 +13,22 @@ Prefer system semantic colors where one matches. Use a custom asset only where t
 | `background` | #FFFFFF | #000000 | `Color(.systemBackground)` |
 | `surface` (segmented track, inline error card, skeleton base) | #F2F2F7 | #1C1C1E | `Color(.secondarySystemBackground)` |
 | `label` | #000000 | #FFFFFF | `.primary` |
-| `secondaryLabel` | #6C6C70 | #A1A1A6 | asset `SecondaryLabel` (system value is under 4.5:1 on white) |
+| `secondaryLabel` | #6C6C70 | #A1A1A6 | asset `TextSecondary` (system value is under 4.5:1 on white; named so it doesn't clash with UIKit's generated `secondaryLabel` symbol) |
 | `separator` | rgba(60,60,67,.18) | rgba(255,255,255,.14) | `Color(.separator)` |
 | `accent` (tint, rating star, primary buttons) | #A85500 | #FFB340 | asset `AccentColor` |
 | `onAccent` (text on filled accent buttons) | #FFFFFF | #1F1300 | asset `OnAccent` |
 | `accentFill` (tinted secondary buttons) | accent @ 12% | accent @ 16% | `accent.opacity(…)` |
 | `favorite` (filled heart) | #E5254B | #FF375F | asset `Favorite` |
 | `destructiveFill` (swipe "Remove" action) | #C8102E | #C8102E | asset `Destructive` |
-| `skeleton` / `skeletonHighlight` | #EEEEF2 / #F7F7FA | #1C1C1E / #2A2A2D | `.redacted(reason: .placeholder)` plus a shimmer |
+| `skeleton` / `skeletonHighlight` | #EEEEF2 / #F7F7FA | #1C1C1E / #2A2A2D | assets `Skeleton` / `SkeletonHighlight`, plus a shimmer |
 | `popover` | #FFFFFF | #2C2C2E | system popover background |
 
 Contrast checks (WCAG AA): `secondaryLabel` 5.2:1 on light background, 8:1 on dark. `accent` on white is 5.3:1, and white on accent is 5.3:1. `onAccent` on dark accent is about 10:1. White on `destructiveFill` is 6.3:1.
 
 Materials:
 - Floating chrome uses glass: `.glassEffect()` on iOS 26, `.regularMaterial` on iOS 18–25. This covers the tab bar, the heart buttons on posters, the toolbar buttons on details, the offline capsule and the Limited chip.
-- Scroll-edge fade: content fades into `background` under the tab bar. This is the system scroll edge effect on iOS 26 and a gradient overlay on iOS 18–25.
+- Scroll-edge fade: content fades into `background` under the floating tab bar on iOS 26 (the system scroll edge effect). iOS 18–25 uses the standard material tab bar, which needs no fade.
+- Category bar: on iOS 26 it joins the navigation bar's scroll edge effect (`safeAreaBar`); on iOS 18–25 it uses the same `.bar` material as the navigation bar.
 
 ## Typography (SF Pro, Dynamic Type)
 

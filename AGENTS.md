@@ -34,12 +34,16 @@ cd Backend && docker compose up --build -d          # needs Backend/.env (TMDB_A
 cd Backend && ./gradlew test --tests '*OpenApiContractTest' -PupdateOpenApi   # regenerate openapi.yaml
 
 # Shared KMP module
-cd Mobile && ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test
+cd Mobile && ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test :shared:ktlintCheck
 
 # iOS app (Gradle builds the shared framework as a build phase)
 cd Mobile/iosApp && xcodebuild -project Movies.xcodeproj -scheme Movies -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build
 cd Mobile/iosApp && xcodebuild -project Movies.xcodeproj -scheme Movies -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
+cd Mobile/iosApp && xcrun swift-format lint -r Movies MoviesTests
 ```
+
+Snapshot references (`Mobile/iosApp/SnapshotReferences`) are recorded on iPhone 18 Pro / iOS 27.2. Re-record only on
+an intentional UI change (delete the PNG, run tests twice) and review the image diff before committing.
 
 Targets: `Movies` (app), `MoviesTests` (Swift Testing). Secrets live in `Backend/.env` and `Mobile/iosApp/Configuration/Secrets.xcconfig`. Both are gitignored; never read, print or commit them. Only the `.example` templates are tracked.
 

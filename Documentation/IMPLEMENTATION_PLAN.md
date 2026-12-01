@@ -287,6 +287,10 @@ The backend (M1) and shared core (M2) are independent and can be built in parall
 - **Delivered as planned:** M0–M6. Architecture details now live in [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Store effects dropped:** one-shot store effects (§5.1) were removed. The iOS UI drives haptics from state changes, so nothing consumed them.
 - **`local_only` sync state added:** favorites the backend permanently rejects stay on the device and are never re-sent.
+- **Audit pass (2026-12-01):** three independent reviews of backend, shared and iOS code. Every bug and risk found was
+  fixed with regression tests: sync, paging, failover, error mapping, UI states, accessibility and the poster cache.
+  Formatting is now enforced (ktlint and swift-format at 120 columns), Swift warnings are errors, and screen
+  snapshot tests cover every state.
 - **CI:** workflows live in `.github/workflows`. The iOS job builds without secrets, so it covers compile and tests but not live data.
 
 ## 12. Open items

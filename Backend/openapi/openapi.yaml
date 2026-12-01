@@ -5,8 +5,13 @@ info:
     and keep per-user favorites.
 
     * Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem (`application/problem+json`).
-    * Users are anonymous: the app creates a UUID on first launch and uses it in favorites paths. There is no authentication.
-    * Movie lists are cached for 10 minutes and movie details for 1 hour.
+      Besides the responses listed per operation, any operation can answer 406 (unacceptable `Accept`) and
+      500, operations with a body 415, and a known path called with an unsupported method answers 405
+      (see the `MethodNotAllowed` response).
+    * Users are anonymous: the app creates a UUID on first launch and uses it in favorites paths.
+      There is no authentication.
+    * Movie lists are cached for 10 minutes and movie details for 1 hour. Unknown movie ids are remembered
+      for 10 minutes. TMDB rate limiting is answered with 503 and TMDB's `Retry-After`.
   license:
     name: Movie data from TMDB
     url: https://www.themoviedb.org
@@ -49,7 +54,9 @@ paths:
           default: 1
           maximum: 500
           minimum: 1
-      - description: TMDB language tag.
+      - description: "TMDB language: an ISO 639-1 language, optionally with an ISO\
+          \ 3166-1 region. Case-insensitive; normalised to the canonical form (for\
+          \ example `EN-us` becomes `en-US`). Unknown codes are rejected."
         example: en-US
         in: query
         name: language
@@ -57,7 +64,7 @@ paths:
         schema:
           type: string
           default: en-US
-          pattern: "^[a-z]{2}(-[A-Z]{2})?$"
+          pattern: "^([A-Za-z]{2})(?:-([A-Za-z]{2}))?$"
       responses:
         "200":
           content:
@@ -67,8 +74,14 @@ paths:
           description: The requested page.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
         "502":
           $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
         "504":
           $ref: "#/components/responses/GatewayTimeout"
       summary: List movies in a category
@@ -78,7 +91,7 @@ paths:
     get:
       description: "Returns one movie with runtime, genres, tagline and its best YouTube\
         \ trailer (an official trailer, then any trailer, then a teaser). Cached for\
-        \ 1 hour per movie and language."
+        \ 1 hour per movie and language; unknown ids are remembered for 10 minutes."
       operationId: getMovie
       parameters:
       - description: TMDB movie id.
@@ -90,7 +103,9 @@ paths:
           type: integer
           format: int32
           exclusiveMinimum: 0
-      - description: TMDB language tag.
+      - description: "TMDB language: an ISO 639-1 language, optionally with an ISO\
+          \ 3166-1 region. Case-insensitive; normalised to the canonical form (for\
+          \ example `EN-us` becomes `en-US`). Unknown codes are rejected."
         example: en-US
         in: query
         name: language
@@ -98,7 +113,7 @@ paths:
         schema:
           type: string
           default: en-US
-          pattern: "^[a-z]{2}(-[A-Z]{2})?$"
+          pattern: "^([A-Za-z]{2})(?:-([A-Za-z]{2}))?$"
       responses:
         "200":
           content:
@@ -110,8 +125,14 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/MovieNotFound"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
         "502":
           $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
         "504":
           $ref: "#/components/responses/GatewayTimeout"
       summary: Get movie details
@@ -142,13 +163,17 @@ paths:
           description: The user's favorites.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
       summary: List favorites
       tags:
       - Favorites
     post:
       description: "Adds a movie to the user's favorites, storing a snapshot of its\
-        \ title, poster, release date and rating. Adding a movie twice is answered\
-        \ with 409, which clients can treat as success."
+        \ title, overview, images, release date and rating. Adding a movie twice is\
+        \ answered with 409, which clients can treat as success."
       operationId: addFavorite
       parameters:
       - description: Anonymous user id (a UUID the app creates on first launch).
@@ -174,19 +199,27 @@ paths:
           description: The movie was added.
           headers:
             Location:
-              description: Path of the new favorite.
+              description: URL of the new favorite.
               schema:
                 type: string
-                format: uri-reference
+                format: uri
               style: simple
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/MovieNotFound"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
         "409":
           $ref: "#/components/responses/FavoriteConflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
         "502":
           $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
         "504":
           $ref: "#/components/responses/GatewayTimeout"
       summary: Add a favorite
@@ -222,7 +255,51 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/FavoriteNotFound"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
       summary: Remove a favorite
+      tags:
+      - Favorites
+    get:
+      description: Returns one of the user's favorites. This is where the `Location`
+        of a new favorite points.
+      operationId: getFavorite
+      parameters:
+      - description: Anonymous user id (a UUID the app creates on first launch).
+        example: 3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b
+        in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: TMDB movie id.
+        example: 550
+        in: path
+        name: movieId
+        required: true
+        schema:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FavoriteDto"
+          description: The favorite.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/FavoriteNotFound"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      summary: Get a favorite
       tags:
       - Favorites
 components:
@@ -296,6 +373,39 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
       description: TMDB did not respond in time.
+    InternalServerError:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: An unexpected error occurred.
+                instance: /api/v1/movies
+                status: 500
+                title: Internal Server Error
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: "An unexpected error. Details are logged on the server, not returned."
+    MethodNotAllowed:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: Method 'PUT' is not supported.
+                instance: /api/v1/movies
+                status: 405
+                title: Method Not Allowed
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: The path exists but doesn't support this HTTP method. `Allow` lists
+        the supported ones.
+      headers:
+        Allow:
+          description: Supported methods.
+          schema:
+            type: string
+            example: GET
     MovieNotFound:
       content:
         application/problem+json:
@@ -309,6 +419,54 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
       description: TMDB has no movie with this id.
+    NotAcceptable:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: "Acceptable representations: [application/json, application/*+json,\
+                  \ application/yaml]."
+                instance: /api/v1/movies
+                status: 406
+                title: Not Acceptable
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: The `Accept` header allows neither `application/json` nor `application/problem+json`.
+    ServiceUnavailable:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: The movie catalog (TMDB) is receiving too many requests. Try
+                  again later.
+                instance: /api/v1/movies/550
+                status: 503
+                title: Service Unavailable
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: TMDB is rate limiting this service. Retry after the `Retry-After`
+        delay when present.
+      headers:
+        Retry-After:
+          description: "TMDB's `Retry-After`: seconds to wait, or an HTTP date. Optional."
+          schema:
+            type: string
+            example: "10"
+    UnsupportedMediaType:
+      content:
+        application/problem+json:
+          examples:
+            problem:
+              value:
+                detail: Content-Type 'text/plain' is not supported.
+                instance: /api/v1/users/3f0c2a8e-6a4e-4f7b-9a59-0c1d2e3f4a5b/favorites
+                status: 415
+                title: Unsupported Media Type
+          schema:
+            $ref: "#/components/schemas/Problem"
+      description: The request body is not `application/json`.
   schemas:
     AddFavoriteRequest:
       type: object
@@ -332,11 +490,22 @@ components:
           format: date-time
           description: When the movie was added.
           example: 2026-12-01T10:15:30.123456Z
+        backdropUrl:
+          type:
+          - string
+          - "null"
+          format: uri
+          description: "Absolute backdrop URL (w1280), or null when there is no backdrop."
+          example: https://image.tmdb.org/t/p/w1280/hZkgoQYus5vegHoetLkCJzb17zJ.jpg
         movieId:
           type: integer
           format: int32
           description: TMDB movie id.
           example: 550
+        overview:
+          type: string
+          description: Plot summary; empty when TMDB has none.
+          example: A ticking-time-bomb insomniac and a slippery soap salesman…
         posterUrl:
           type:
           - string
@@ -359,11 +528,21 @@ components:
           format: double
           description: Average rating from 0 to 10.
           example: 8.4
+        voteCount:
+          type: integer
+          format: int32
+          description: Number of ratings.
+          example: 30126
       required:
       - addedAt
+      - backdropUrl
       - movieId
+      - overview
+      - posterUrl
+      - releaseDate
       - title
       - voteAverage
+      - voteCount
     FieldViolation:
       type: object
       description: A single invalid field or parameter.
@@ -453,10 +632,16 @@ components:
           description: Number of ratings.
           example: 30126
       required:
+      - backdropUrl
       - genres
       - id
       - overview
+      - posterUrl
+      - releaseDate
+      - runtime
+      - tagline
       - title
+      - trailer
       - voteAverage
       - voteCount
     MoviePageDto:
@@ -476,12 +661,13 @@ components:
         totalPages:
           type: integer
           format: int32
-          description: "Number of pages available, at most 500."
+          description: "Number of pages a client can request, at most 500."
           example: 42
         totalResults:
           type: integer
           format: int32
-          description: Number of movies in the category.
+          description: "Number of movies a client can reach by paging, at most 10000\
+            \ (500 pages of 20)."
           example: 836
       required:
       - page
@@ -536,8 +722,11 @@ components:
           description: Number of ratings.
           example: 30126
       required:
+      - backdropUrl
       - id
       - overview
+      - posterUrl
+      - releaseDate
       - title
       - voteAverage
       - voteCount

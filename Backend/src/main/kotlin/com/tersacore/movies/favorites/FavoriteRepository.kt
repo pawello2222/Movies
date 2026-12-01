@@ -1,12 +1,14 @@
 package com.tersacore.movies.favorites
 
+import java.util.UUID
 import org.springframework.data.jdbc.core.JdbcAggregateOperations
 import org.springframework.data.jdbc.repository.query.Modifying
 import org.springframework.data.jdbc.repository.query.Query
 import org.springframework.data.repository.Repository
-import java.util.UUID
 
-interface FavoriteRepository : Repository<Favorite, FavoriteId>, FavoriteInserts {
+interface FavoriteRepository :
+    Repository<Favorite, FavoriteId>,
+    FavoriteInserts {
 
     fun existsById(id: FavoriteId): Boolean
 

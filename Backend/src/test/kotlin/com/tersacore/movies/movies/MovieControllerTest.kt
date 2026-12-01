@@ -2,12 +2,14 @@ package com.tersacore.movies.movies
 
 import com.tersacore.movies.common.ImageUrlResolver
 import com.tersacore.movies.common.TmdbProperties
+import java.time.LocalDate
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.BDDMockito.given
 import org.mockito.BDDMockito.then
+import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
@@ -16,7 +18,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.assertj.MockMvcTester
-import java.time.LocalDate
 
 @WebMvcTest(MovieController::class)
 @Import(MovieDtoMapper::class, ImageUrlResolver::class)
@@ -28,7 +29,7 @@ class MovieControllerTest(@Autowired private val mvc: MockMvcTester) {
 
     @Test
     fun `lists a category with absolute image URLs`() {
-        given(movieService.moviePage(MovieCategory.NOW_PLAYING, 2, DEFAULT_LANGUAGE)).willReturn(page)
+        given(movieService.moviePage(MovieCategory.NOW_PLAYING, 2, Language.DEFAULT)).willReturn(page)
 
         val result = assertThat(mvc.get().uri("/api/v1/movies?category=now_playing&page=2"))
             .hasStatusOk()
@@ -46,11 +47,21 @@ class MovieControllerTest(@Autowired private val mvc: MockMvcTester) {
 
     @Test
     fun `binds the category case-insensitively and passes the language through`() {
-        given(movieService.moviePage(MovieCategory.TOP_RATED, 1, "pl-PL")).willReturn(page)
+        given(movieService.moviePage(MovieCategory.TOP_RATED, 1, Language.of("pl-PL"))).willReturn(page)
 
         assertThat(mvc.get().uri("/api/v1/movies?category=TOP_RATED&language=pl-PL")).hasStatusOk()
 
-        then(movieService).should().moviePage(MovieCategory.TOP_RATED, 1, "pl-PL")
+        then(movieService).should().moviePage(MovieCategory.TOP_RATED, 1, Language.of("pl-PL"))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["EN-us", "en-us", "En-US"])
+    fun `normalises the language, so equivalent tags share a cache entry`(language: String) {
+        given(movieService.moviePage(MovieCategory.UPCOMING, 1, Language.DEFAULT)).willReturn(page)
+
+        assertThat(mvc.get().uri("/api/v1/movies?category=upcoming&language=$language")).hasStatusOk()
+
+        then(movieService).should().moviePage(MovieCategory.UPCOMING, 1, Language.DEFAULT)
     }
 
     @Test
@@ -85,17 +96,21 @@ class MovieControllerTest(@Autowired private val mvc: MockMvcTester) {
             .extractingPath("$.errors[0].field").isEqualTo("page")
     }
 
-    @Test
-    fun `rejects a malformed language`() {
-        assertThat(mvc.get().uri("/api/v1/movies?category=upcoming&language=english"))
+    @ParameterizedTest
+    @ValueSource(strings = ["english", "xx", "en-XX", "en-US-x-private", "en_US"])
+    fun `rejects a malformed or unknown language without calling TMDB`(language: String) {
+        val result = assertThat(mvc.get().uri("/api/v1/movies?category=upcoming&language=$language"))
             .hasStatus(HttpStatus.BAD_REQUEST)
             .bodyJson()
-            .extractingPath("$.errors[0].field").isEqualTo("language")
+
+        result.extractingPath("$.errors[0].field").isEqualTo("language")
+        result.extractingPath("$.errors[0].message").isEqualTo(LANGUAGE_MESSAGE)
+        verifyNoInteractions(movieService)
     }
 
     @Test
     fun `returns details with the trailer URL`() {
-        given(movieService.movieDetails(550, DEFAULT_LANGUAGE)).willReturn(details)
+        given(movieService.movieDetails(550, Language.DEFAULT)).willReturn(details)
 
         val result = assertThat(mvc.get().uri("/api/v1/movies/550")).hasStatusOk().bodyJson()
 
@@ -111,14 +126,14 @@ class MovieControllerTest(@Autowired private val mvc: MockMvcTester) {
 
     @Test
     fun `returns a null trailer when the movie has none`() {
-        given(movieService.movieDetails(550, DEFAULT_LANGUAGE)).willReturn(details.copy(trailer = null))
+        given(movieService.movieDetails(550, Language.DEFAULT)).willReturn(details.copy(trailer = null))
 
         assertThat(mvc.get().uri("/api/v1/movies/550")).hasStatusOk().bodyJson().extractingPath("$.trailer").isNull()
     }
 
     @Test
     fun `maps an unknown movie to 404`() {
-        given(movieService.movieDetails(999, DEFAULT_LANGUAGE)).willThrow(MovieNotFoundException(999))
+        given(movieService.movieDetails(999, Language.DEFAULT)).willThrow(MovieNotFoundException(999))
 
         val result = assertThat(mvc.get().uri("/api/v1/movies/999"))
             .hasStatus(HttpStatus.NOT_FOUND)
@@ -140,7 +155,7 @@ class MovieControllerTest(@Autowired private val mvc: MockMvcTester) {
 
     @Test
     fun `maps TMDB failures to 502`() {
-        given(movieService.movieDetails(550, DEFAULT_LANGUAGE)).willThrow(TmdbUnavailableException())
+        given(movieService.movieDetails(550, Language.DEFAULT)).willThrow(TmdbUnavailableException())
 
         assertThat(mvc.get().uri("/api/v1/movies/550"))
             .hasStatus(HttpStatus.BAD_GATEWAY)
@@ -150,8 +165,46 @@ class MovieControllerTest(@Autowired private val mvc: MockMvcTester) {
     }
 
     @Test
+    fun `maps TMDB rate limiting to 503 and passes Retry-After on`() {
+        given(movieService.movieDetails(550, Language.DEFAULT)).willThrow(TmdbRateLimitedException("12"))
+
+        assertThat(mvc.get().uri("/api/v1/movies/550"))
+            .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+            .hasHeader("Retry-After", "12")
+            .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .bodyJson()
+            .extractingPath("$.status").isEqualTo(503)
+    }
+
+    @Test
+    fun `omits Retry-After on 503 when TMDB sent none`() {
+        given(movieService.movieDetails(550, Language.DEFAULT)).willThrow(TmdbRateLimitedException(null))
+
+        assertThat(mvc.get().uri("/api/v1/movies/550"))
+            .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+            .doesNotContainHeader("Retry-After")
+    }
+
+    @Test
+    fun `answers an unsupported method with a 405 problem`() {
+        assertThat(mvc.put().uri("/api/v1/movies/550"))
+            .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
+            .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .containsHeader("Allow")
+    }
+
+    @Test
+    fun `answers an unacceptable Accept header with 406`() {
+        given(movieService.movieDetails(550, Language.DEFAULT)).willReturn(details)
+
+        assertThat(mvc.get().uri("/api/v1/movies/550").accept(MediaType.TEXT_HTML))
+            .hasStatus(HttpStatus.NOT_ACCEPTABLE)
+            .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+    }
+
+    @Test
     fun `maps TMDB timeouts to 504`() {
-        given(movieService.moviePage(MovieCategory.UPCOMING, 1, DEFAULT_LANGUAGE))
+        given(movieService.moviePage(MovieCategory.UPCOMING, 1, Language.DEFAULT))
             .willThrow(TmdbTimeoutException(RuntimeException("timed out")))
 
         assertThat(mvc.get().uri("/api/v1/movies?category=upcoming"))

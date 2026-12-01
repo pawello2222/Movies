@@ -1,6 +1,9 @@
 package com.tersacore.movies.favorites
 
 import com.tersacore.movies.support.TestcontainersConfiguration
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
 import org.junit.jupiter.api.Test
@@ -9,9 +12,6 @@ import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
 import org.springframework.context.annotation.Import
 import org.springframework.dao.DuplicateKeyException
-import java.time.Instant
-import java.time.LocalDate
-import java.util.UUID
 
 @DataJdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -33,7 +33,7 @@ class FavoriteRepositoryTest(@Autowired private val repository: FavoriteReposito
 
     @Test
     fun `keeps nullable snapshot fields`() {
-        val favorite = favorite(movieId = 1).copy(posterPath = null, releaseDate = null)
+        val favorite = favorite(movieId = 1).copy(posterPath = null, backdropPath = null, releaseDate = null)
 
         repository.insert(favorite)
 
@@ -69,13 +69,15 @@ class FavoriteRepositoryTest(@Autowired private val repository: FavoriteReposito
             .isThrownBy { repository.insert(favorite(movieId = 550).copy(title = "Again")) }
     }
 
-    private fun favorite(movieId: Int, createdAt: Instant = Instant.parse("2026-12-01T10:00:00Z")) =
-        Favorite(
-            id = FavoriteId(userId, movieId),
-            title = "Movie $movieId",
-            posterPath = "/poster-$movieId.jpg",
-            releaseDate = LocalDate.of(1999, 10, 15),
-            voteAverage = 8.4,
-            createdAt = createdAt,
-        )
+    private fun favorite(movieId: Int, createdAt: Instant = Instant.parse("2026-12-01T10:00:00Z")) = Favorite(
+        id = FavoriteId(userId, movieId),
+        title = "Movie $movieId",
+        overview = "Overview of movie $movieId",
+        posterPath = "/poster-$movieId.jpg",
+        backdropPath = "/backdrop-$movieId.jpg",
+        releaseDate = LocalDate.of(1999, 10, 15),
+        voteAverage = 8.4,
+        voteCount = 1234,
+        createdAt = createdAt,
+    )
 }

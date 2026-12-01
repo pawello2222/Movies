@@ -1,5 +1,7 @@
 package com.tersacore.movies.common
 
+import java.net.URI
+import java.util.UUID
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
 import org.springframework.http.HttpHeaders
@@ -20,9 +22,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 import tools.jackson.core.JacksonException
+import tools.jackson.databind.exc.InvalidNullException
 import tools.jackson.databind.exc.MismatchedInputException
-import java.net.URI
-import java.util.UUID
 
 /**
  * Turns every error into an RFC 9457 problem (`application/problem+json`).
@@ -59,7 +60,8 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ResponseEntity<Any>? {
         val name = (ex as? MethodArgumentTypeMismatchException)?.name ?: ex.propertyName ?: VALUE
-        return validationProblem(ex, listOf(FieldViolation(name, expectedTypeMessage(ex.requiredType))), headers, request)
+        val violation = FieldViolation(name, expectedTypeMessage(ex.requiredType))
+        return validationProblem(ex, listOf(violation), headers, request)
     }
 
     override fun handleMissingServletRequestParameter(
@@ -68,7 +70,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         status: HttpStatusCode,
         request: WebRequest,
     ): ResponseEntity<Any>? =
-        validationProblem(ex, listOf(FieldViolation(ex.parameterName, "is required")), headers, request)
+        validationProblem(ex, listOf(FieldViolation(ex.parameterName, REQUIRED_MESSAGE)), headers, request)
 
     override fun handleHttpMessageNotReadable(
         ex: HttpMessageNotReadableException,
@@ -81,8 +83,15 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
             ?.mapNotNull { it.propertyName }
             ?.joinToString(".")
             ?.takeIf { it.isNotEmpty() }
-        val expectedType = (cause as? MismatchedInputException)?.targetType
-        val violations = field?.let { listOf(FieldViolation(it, expectedTypeMessage(expectedType))) }.orEmpty()
+        val message = when (cause) {
+            // Kotlin reports a missing or null value for a non-null property as InvalidNullException.
+            is InvalidNullException -> REQUIRED_MESSAGE
+
+            is MismatchedInputException -> expectedTypeMessage(cause.targetType)
+
+            else -> INVALID
+        }
+        val violations = field?.let { listOf(FieldViolation(it, message)) }.orEmpty()
         val body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The request body is missing or malformed.")
             .apply { setProperty(ERRORS_PROPERTY, violations) }
         return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request)
@@ -118,22 +127,27 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request)
     }
 
-    private fun toViolations(result: ParameterValidationResult): List<FieldViolation> =
-        if (result is ParameterErrors) {
-            result.fieldErrors.map { FieldViolation(it.field, it.defaultMessage ?: INVALID) }
-        } else {
-            val name = result.methodParameter.parameterName ?: VALUE
-            result.resolvableErrors.map { FieldViolation(name, it.defaultMessage ?: INVALID) }
-        }
+    private fun toViolations(result: ParameterValidationResult): List<FieldViolation> = if (result is ParameterErrors) {
+        result.fieldErrors.map { FieldViolation(it.field, it.defaultMessage ?: INVALID) }
+    } else {
+        val name = result.methodParameter.parameterName ?: VALUE
+        result.resolvableErrors.map { FieldViolation(name, it.defaultMessage ?: INVALID) }
+    }
 
-    private fun expectedTypeMessage(type: Class<*>?): String =
-        when {
-            type == null -> INVALID
-            type.isEnum -> "must be one of: ${type.enumConstants.joinToString(", ")}"
-            type == UUID::class.java -> "must be a valid UUID"
-            type == Int::class.java || type == Int::class.javaObjectType -> "must be an integer"
-            else -> INVALID
-        }
+    private fun expectedTypeMessage(type: Class<*>?): String = when {
+        type == null -> INVALID
+
+        type.isAnnotationPresent(InvalidValueMessage::class.java) ->
+            type.getAnnotation(InvalidValueMessage::class.java).value
+
+        type.isEnum -> "must be one of: ${type.enumConstants.joinToString(", ")}"
+
+        type == UUID::class.java -> "must be a valid UUID"
+
+        type == Int::class.java || type == Int::class.javaObjectType -> "must be an integer"
+
+        else -> INVALID
+    }
 
     private companion object {
         val log = LoggerFactory.getLogger(GlobalExceptionHandler::class.java)

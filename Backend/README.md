@@ -30,18 +30,22 @@ curl http://localhost:8080/actuator/health
 `compose.yaml` runs two services:
 
 - `db`: `postgres:18` with a health check and the named volume `db-data`. It is published on `127.0.0.1:5432` for local development.
-- `api`: built from the multi-stage `Dockerfile` (JDK 25 build, JRE 25 runtime, layered jar, non-root user). It starts once the database is healthy, and its own health check polls `/actuator/health`.
+- `api`: built from the multi-stage `Dockerfile` (JDK 25 build, JRE 25 runtime, layered jar, non-root user). It starts once the database is healthy, its health check (defined in `compose.yaml`) polls `/actuator/health`, and it restarts on failure at most three times (`restart: on-failure:3`).
 
-Only `TMDB_API_KEY` is required. The database name, credentials and host ports have defaults (see `.env.example`). If the key is missing or blank, the service refuses to start and says why.
+Base images (`eclipse-temurin:25-jdk`, `eclipse-temurin:25-jre`, `postgres:18`) are pinned by digest, with the tag in a comment next to each. To update one, look up the new digest with `docker buildx imagetools inspect <image>:<tag>` and replace it.
+
+Only `TMDB_API_KEY` is required. The database name, credentials and host ports have defaults (see `.env.example`). If the key is missing or blank, the service refuses to start and says why. When the API doesn't come up, check `docker compose ps` and `docker compose logs api`.
 
 Stop with `docker compose down`, or `docker compose down -v` to also delete the database volume.
 
 ### Run from source
 
 ```bash
-docker compose up -d db                  # or any PostgreSQL 18 at DB_URL
+docker compose up -d db                  # works without .env; or any PostgreSQL 18 at DB_URL
 TMDB_API_KEY=… ./gradlew bootRun
 ```
+
+`.env` is optional for Compose (`env_file` with `required: false`), so starting only the database never needs the key. The API still requires `TMDB_API_KEY` at startup.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -49,7 +53,7 @@ TMDB_API_KEY=… ./gradlew bootRun
 | `DB_URL` | `jdbc:postgresql://localhost:5432/movies` | JDBC URL |
 | `DB_USERNAME` / `DB_PASSWORD` | `movies` / `movies` | Database credentials |
 
-TMDB base URLs, timeouts (connect 2 s, read 5 s) and cache sizes live in `src/main/resources/application.yaml` and can be overridden like any Spring property.
+TMDB base URLs, timeouts (connect 2 s, read 5 s) and cache TTLs and sizes live in `src/main/resources/application.yaml` and can be overridden like any Spring property.
 
 ## API documentation
 
@@ -57,7 +61,7 @@ TMDB base URLs, timeouts (connect 2 s, read 5 s) and cache sizes live in `src/ma
 - OpenAPI spec: <http://localhost:8080/v3/api-docs> (JSON) and <http://localhost:8080/v3/api-docs.yaml>
 - Committed contract: [`openapi/openapi.yaml`](openapi/openapi.yaml)
 
-The Postman collection in [`../Postman`](../Postman) runs a happy path and the error scenarios against a running instance.
+The Postman collection in [`../Postman`](../Postman) runs a happy path and the error scenarios against a running instance. `baseUrl` defaults to `http://localhost:8080`, and each run uses a fresh anonymous `userId` unless one is set.
 
 ## Endpoints
 
@@ -65,16 +69,22 @@ All endpoints are under `/api/v1`. Every error is an RFC 9457 problem (`applicat
 
 | Method & path | Success | Errors |
 |---|---|---|
-| `GET /movies?category={now_playing\|upcoming\|top_rated}&page={1..500}&language=en-US` | 200 `MoviePageDto` | 400 invalid category, page or language · 502 · 504 |
-| `GET /movies/{movieId}?language=en-US` | 200 `MovieDetailsDto`, including the best trailer or `null` | 400 non-positive id · 404 unknown movie · 502 · 504 |
+| `GET /movies?category={now_playing\|upcoming\|top_rated}&page={1..500}&language=en-US` | 200 `MoviePageDto` | 400 invalid category, page or language · 502 · 503 · 504 |
+| `GET /movies/{movieId}?language=en-US` | 200 `MovieDetailsDto`, including the best trailer or `null` | 400 non-positive id · 404 unknown movie · 502 · 503 · 504 |
 | `GET /users/{userId}/favorites` | 200 `[FavoriteDto]`, newest first | 400 invalid UUID |
-| `POST /users/{userId}/favorites` with `{"movieId": 550}` | 201 + `Location: /api/v1/users/{userId}/favorites/{movieId}` + `FavoriteDto` | 400 missing or non-positive id · 404 unknown movie · 409 already a favorite · 502 · 504 |
+| `GET /users/{userId}/favorites/{movieId}` | 200 `FavoriteDto` | 400 · 404 not a favorite |
+| `POST /users/{userId}/favorites` with `{"movieId": 550}` | 201 + `Location` (absolute URL of the new favorite) + `FavoriteDto` | 400 missing, fractional or non-positive id · 404 unknown movie · 409 already a favorite · 502 · 503 · 504 |
 | `DELETE /users/{userId}/favorites/{movieId}` | 204 | 400 · 404 not a favorite |
 
+Any endpoint can also answer 406 (an `Accept` header that rules out JSON) and 500; `POST` answers 415 for a body that isn't JSON, and an unsupported method on a known path is 405 with `Allow`.
+
 - `category` binds case-insensitively. `page` defaults to 1 and `language` to `en-US`.
-- Image fields (`posterUrl` w500, `backdropUrl` w1280) are absolute URLs, or `null` when TMDB has no image.
-- The trailer is the best YouTube video: an official trailer first, then any trailer, then a teaser.
-- Upstream errors: TMDB 404 → 404. Any other TMDB failure, including 401 for a bad key, → 502. Timeouts → 504.
+- `language` is an ISO 639-1 language, optionally with an ISO 3166-1 region (`en`, `en-US`). It is case-insensitive and normalised (`EN-us` → `en-US`), so equivalent tags share one cache entry. Codes that aren't real ISO codes are rejected with 400 rather than forwarded to TMDB: this bounds the cache key space and stops junk values from spending the TMDB quota. Rejecting is preferred over silently falling back to `en-US`, which would hide client bugs.
+- `totalPages` is capped at 500 and `totalResults` at 10 000 (500 pages of 20), the most a client can actually page through.
+- Image fields (`posterUrl` w500, `backdropUrl` w1280) are absolute URLs, or `null` when TMDB has no image. Nullable fields are always present.
+- `FavoriteDto` carries `movieId`, `title`, `overview` (may be empty), `posterUrl`, `backdropUrl`, `releaseDate`, `voteAverage`, `voteCount` and `addedAt`, so a favorite adopted on a new device has everything a list row needs. Favorites added before these fields existed have an empty overview and 0 votes.
+- The trailer is the best YouTube video: an official trailer first, then any trailer, then a teaser. Videos missing a key or type are skipped, and other odd TMDB values (a null vote count, a malformed date) degrade that value instead of failing the response.
+- Upstream errors: TMDB 404 → 404. TMDB 429 (rate limited) → 503, passing on TMDB's `Retry-After` when it is valid. Any other TMDB failure, including 401 for a bad key, → 502. Timeouts, for the headers or the body, → 504.
 
 A validation problem looks like this:
 
@@ -96,16 +106,17 @@ A validation problem looks like this:
 
 **Three model layers for movies.** TMDB response DTOs are mapped to a small domain model, which is cached and then mapped to the API DTOs. The API shape doesn't depend on TMDB's, and favorites can snapshot the domain model, keeping the poster *path* so the image base URL stays configurable.
 
-**Caching.** Spring Cache with Caffeine, one cache per kind of data, each with its own TTL and bounded size: movie lists 10 minutes, keyed by (category, page, language), and movie details 1 hour, keyed by (movie id, language). Adding a favorite reuses the details cache. Only successful responses are cached, so a TMDB outage isn't remembered.
+**Caching.** Spring Cache with Caffeine, one cache per kind of data, each with its own TTL and bounded size: movie lists 10 minutes, keyed by (category, page, normalised language), and movie details 1 hour, keyed by (movie id, normalised language). Adding a favorite reuses the details cache. Lookups use `@Cacheable(sync = true)`, so concurrent requests for the same missing key wait for one TMDB call instead of stampeding. Only successful responses are cached, so a TMDB outage isn't remembered. The one exception is negative caching: ids TMDB answers with 404 are remembered for 10 minutes (bounded to 10 000 ids, in any language), so repeated lookups of an unknown id don't spend the TMDB quota.
 
 **Problem Details everywhere.** `GlobalExceptionHandler` extends Spring's `ResponseEntityExceptionHandler`, so framework errors (404 route, 405, 415, …) are problems too. Validation failures add an `errors` array with one entry per field or parameter, and every problem carries its request path as `instance`. Feature errors are `ErrorResponseException` subclasses (`MovieNotFoundException`, `FavoriteAlreadyExistsException`, …), so the handler doesn't need to know the features. The `type` member is omitted, which means `about:blank`: the status code says what went wrong and `detail` explains it.
 
 **Favorites semantics: 201, 409, 204, 404.**
 
-- Adding returns 201 with a `Location` header.
+- Adding returns 201 with a `Location` header: the absolute URL of the new favorite, built from the current request, which `GET` answers.
 - Adding a movie that is already a favorite returns **409** rather than silently succeeding, so the API never hides a conflict. The mobile sync treats 409 on add and 404 on delete as success, which makes the whole flow idempotent.
 - The service checks for a duplicate first. The primary key is the safety net: a concurrent duplicate insert raises `DuplicateKeyException`, which also becomes 409.
-- On add, the service looks the movie up in the cached catalog and stores a snapshot (title, poster path, release date, rating). Listing favorites then needs no TMDB calls, and unknown movie ids get a real 404.
+- On add, the service looks the movie up in the cached catalog and stores a snapshot (title, overview, poster and backdrop paths, release date, rating and vote count). Listing favorites then needs no TMDB calls, and unknown movie ids get a real 404.
+- A missing or `null` `movieId` is "is required"; a string, boolean or fractional number (`550.9`) is "must be an integer" rather than being truncated.
 
 **The user is a path segment.** `/users/{userId}/favorites` makes ownership explicit, documents itself in Swagger and is easy to exercise in Postman. Users are anonymous: the app creates a UUID on first launch.
 
@@ -117,22 +128,27 @@ A validation problem looks like this:
 ./gradlew test --tests '*OpenApiContractTest' -PupdateOpenApi
 ```
 
-**TMDB client.** A `RestClient` on the JDK `HttpClient`, with connect and read timeouts and the token as a bearer header. Detail requests use `append_to_response=videos`, so the trailer costs no extra call. TMDB caps lists at 500 pages, so `totalPages` is capped too.
+**TMDB client.** A `RestClient` on the JDK `HttpClient`, with connect and read timeouts and the token as a bearer header. Spring enforces the read timeout on the body by closing the stream, which surfaces as a plain I/O error, so a small interceptor (`BodyReadTimeoutInterceptor`) reports a body read that fails after the deadline as a timeout (504) instead of a broken connection (502). Detail requests use `append_to_response=videos`, so the trailer costs no extra call. TMDB caps lists at 500 pages, so `totalPages` and `totalResults` are capped too.
+
+**Formatting.** ktlint (Gradle plugin, IntelliJ IDEA style) follows the repository's root `.editorconfig` with 120-column lines. `./gradlew build` runs `ktlintCheck`, and `./gradlew ktlintFormat` fixes what it can.
 
 ## Tests
 
 ```bash
-./gradlew build      # compiles with warnings as errors and runs all tests; Docker must be running
+./gradlew build      # ktlint, compile with warnings as errors, all tests; Docker must be running
 ./gradlew test       # tests only
 ```
 
 | Test | Covers |
 |---|---|
-| `MovieControllerTest`, `FavoriteControllerTest` | `@WebMvcTest` slices with MockMvcTester and a mocked service: happy paths, 400/404/409/502/504, Problem Details shape |
+| `MovieControllerTest`, `FavoriteControllerTest` | `@WebMvcTest` slices with MockMvcTester and a mocked service: happy paths, language normalisation, 400/404/405/406/409/502/503/504, `Retry-After`, required and fractional ids, Problem Details shape |
+| `FavoriteServiceTest` | Unit tests: snapshot fields, 409 without a catalog lookup, concurrent duplicate insert → 409, 404s |
 | `FavoriteRepositoryTest` | `@DataJdbcTest` on Testcontainers PostgreSQL 18 (`@ServiceConnection`): insert and read, nullable fields, newest-first ordering, delete, primary key constraint |
-| `TmdbClientTest` | `MockRestServiceServer`: mapping, best trailer, page cap, 404, 401/429/5xx, timeout, unreadable body |
-| `TrailerSelectionTest` | Trailer preference order |
-| `FavoritesFlowTest` | `@SpringBootTest` on Testcontainers with a local TMDB stub: add → duplicate 409 → list → delete → delete 404, unknown movie, details caching |
+| `TmdbClientTest` | `MockRestServiceServer`: mapping, best trailer, page and result caps, tolerant parsing, 404, 429 with `Retry-After`, 401/5xx, timeout, unreadable body |
+| `TmdbTimeoutTest` | The production `tmdbRestClient` bean (JDK client) against a slow local server: late headers and a late body both become 504 |
+| `TmdbPropertiesTest` | `ApplicationContextRunner`: startup fails on a blank `TMDB_API_KEY` and names it; the key never appears in `toString` |
+| `TrailerSelectionTest` | Trailer preference order, incomplete videos |
+| `FavoritesFlowTest` | `@SpringBootTest` on Testcontainers with a local TMDB stub: add → `GET` on `Location` → duplicate 409 → list → delete → delete 404, unknown movie, details and list caching, negative caching, failures not cached (502 then 200) |
 | `OpenApiContractTest` | The committed `openapi/openapi.yaml` matches the generated spec |
 
 No test needs a TMDB key or network access beyond pulling the `postgres:18` image.

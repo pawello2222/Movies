@@ -1,10 +1,10 @@
 package com.tersacore.movies.common
 
 import jakarta.validation.constraints.NotBlank
-import org.springframework.boot.context.properties.ConfigurationProperties
-import org.springframework.validation.annotation.Validated
 import java.net.URI
 import java.time.Duration
+import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.validation.annotation.Validated
 
 /**
  * Connection settings for The Movie Database (TMDB) API.
@@ -21,7 +21,6 @@ data class TmdbProperties(
     val connectTimeout: Duration,
     val readTimeout: Duration,
 ) {
-    override fun toString(): String =
-        "TmdbProperties(apiKey=****, baseUrl=$baseUrl, imageBaseUrl=$imageBaseUrl, " +
-            "connectTimeout=$connectTimeout, readTimeout=$readTimeout)"
+    override fun toString(): String = "TmdbProperties(apiKey=****, baseUrl=$baseUrl, imageBaseUrl=$imageBaseUrl, " +
+        "connectTimeout=$connectTimeout, readTimeout=$readTimeout)"
 }

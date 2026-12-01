@@ -14,7 +14,8 @@ class TrailerSelectionTest {
 
     @Test
     fun `falls back to any YouTube trailer`() {
-        assertThat(selectTrailer(listOf(teaser, vimeoTrailer, unofficialTrailer))?.key).isEqualTo(unofficialTrailer.key)
+        assertThat(selectTrailer(listOf(teaser, vimeoTrailer, unofficialTrailer))?.key)
+            .isEqualTo(unofficialTrailer.key)
     }
 
     @Test
@@ -28,11 +29,27 @@ class TrailerSelectionTest {
         assertThat(selectTrailer(emptyList())).isNull()
     }
 
+    @Test
+    fun `skips incomplete videos and names a nameless trailer after its type`() {
+        val videos = listOf(
+            TmdbVideo(),
+            TmdbVideo(name = "No key", site = "YouTube", key = " ", type = "Trailer", official = true),
+            TmdbVideo(name = "No type", site = "YouTube", key = "untyped", official = true),
+            TmdbVideo(site = "youtube", key = "nameless", type = "Trailer"),
+        )
+
+        assertThat(selectTrailer(videos)).isEqualTo(Trailer(name = "Trailer", site = "YouTube", key = "nameless"))
+    }
+
     private companion object {
-        val officialTrailer = TmdbVideo(name = "Official Trailer", site = "YouTube", key = "official", type = "Trailer", official = true)
-        val unofficialTrailer = TmdbVideo(name = "Fan Trailer", site = "YouTube", key = "fan", type = "Trailer")
-        val vimeoTrailer = TmdbVideo(name = "Vimeo Trailer", site = "Vimeo", key = "vimeo", type = "Trailer", official = true)
-        val teaser = TmdbVideo(name = "Teaser", site = "YouTube", key = "teaser", type = "Teaser", official = true)
-        val featurette = TmdbVideo(name = "Behind the scenes", site = "YouTube", key = "bts", type = "Featurette")
+        val officialTrailer = youTube("Official Trailer", "official", "Trailer", official = true)
+        val unofficialTrailer = youTube("Fan Trailer", "fan", "Trailer")
+        val vimeoTrailer =
+            TmdbVideo(name = "Vimeo Trailer", site = "Vimeo", key = "vimeo", type = "Trailer", official = true)
+        val teaser = youTube("Teaser", "teaser", "Teaser", official = true)
+        val featurette = youTube("Behind the scenes", "bts", "Featurette")
+
+        fun youTube(name: String, key: String, type: String, official: Boolean = false) =
+            TmdbVideo(name = name, site = "YouTube", key = key, type = type, official = official)
     }
 }

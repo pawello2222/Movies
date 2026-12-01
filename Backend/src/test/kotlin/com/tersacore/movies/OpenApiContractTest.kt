@@ -1,16 +1,16 @@
 package com.tersacore.movies
 
 import com.tersacore.movies.support.IntegrationTest
-import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
 
 /**
  * Fails when the API contract generated from the code differs from the committed `openapi/openapi.yaml`.
  *
- * After an intended API change, regenerate the file with `./gradlew test --tests '*OpenApiContractTest' -PupdateOpenApi`
- * and commit it.
+ * After an intended API change, regenerate the file with
+ * `./gradlew test --tests '*OpenApiContractTest' -PupdateOpenApi` and commit it.
  */
 class OpenApiContractTest : IntegrationTest() {
 

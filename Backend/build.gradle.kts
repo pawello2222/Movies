@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.spring.boot)
+    alias(libs.plugins.ktlint)
 }
 
 group = "com.tersacore"
@@ -22,6 +23,11 @@ kotlin {
         allWarningsAsErrors = true
         freeCompilerArgs.add("-Xjsr305=strict")
     }
+}
+
+// Formatting follows the repository's root .editorconfig (IntelliJ IDEA style, 120 columns). `check` runs ktlintCheck.
+ktlint {
+    version = libs.versions.ktlint.engine
 }
 
 val mockitoAgent: Configuration = configurations.create("mockitoAgent")

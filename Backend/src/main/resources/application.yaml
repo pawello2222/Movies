@@ -4,6 +4,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  jackson:
+    deserialization:
+      # Reject 550.9 for an integer field instead of silently truncating it to 550.
+      accept-float-as-int: false
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/movies}
     username: ${DB_USERNAME:movies}
@@ -35,6 +39,10 @@ movies:
     movie-details:
       ttl: 1h
       maximum-size: 5000
+    # Movie ids TMDB answered with 404 (negative caching).
+    unknown-movies:
+      ttl: 10m
+      maximum-size: 10000
 
 springdoc:
   # The docs are part of this service's public surface, so they stay on in every environment.

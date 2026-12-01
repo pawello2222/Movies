@@ -1,11 +1,15 @@
 package com.tersacore.movies.movies
 
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.time.LocalDate
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -17,9 +21,6 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import org.springframework.web.client.RestClient
-import java.net.SocketTimeoutException
-import java.net.URI
-import java.time.LocalDate
 
 class TmdbClientTest {
 
@@ -36,11 +37,11 @@ class TmdbClientTest {
             .andExpect(method(HttpMethod.GET))
             .andRespond(withSuccess(PAGE_JSON, MediaType.APPLICATION_JSON))
 
-        val page = client.moviePage(MovieCategory.NOW_PLAYING, 2, "en-US")
+        val page = client.moviePage(MovieCategory.NOW_PLAYING, 2, Language.DEFAULT)
 
         assertThat(page.page).isEqualTo(2)
         assertThat(page.totalPages).isEqualTo(MAX_PAGE)
-        assertThat(page.totalResults).isEqualTo(20_000)
+        assertThat(page.totalResults).isEqualTo(MAX_RESULTS)
         assertThat(page.results).containsExactly(
             MovieSummary(
                 id = 550,
@@ -67,11 +68,11 @@ class TmdbClientTest {
 
     @Test
     fun `maps details with the best trailer`() {
-        server.expect(requestTo(URI.create("$BASE_URL/movie/550?language=pl-PL&append_to_response=videos&include_video_language=pl%2Cen%2Cnull")))
+        server.expect(requestTo(detailsUri(550, "pl-PL", "pl%2Cen%2Cnull")))
             .andExpect(queryParam("append_to_response", "videos"))
             .andRespond(withSuccess(DETAILS_JSON, MediaType.APPLICATION_JSON))
 
-        val details = client.movieDetails(550, "pl-PL")
+        val details = client.movieDetails(550, Language.of("pl-PL"))
 
         assertThat(details.summary.title).isEqualTo("Fight Club")
         assertThat(details.runtime).isEqualTo(139)
@@ -82,31 +83,72 @@ class TmdbClientTest {
 
     @Test
     fun `maps 404 to MovieNotFoundException`() {
-        server.expect(requestTo(URI.create("$BASE_URL/movie/999?language=en-US&append_to_response=videos&include_video_language=en%2Cnull")))
+        server.expect(requestTo(detailsUri(999)))
             .andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body(NOT_FOUND_JSON))
 
         assertThatExceptionOfType(MovieNotFoundException::class.java)
-            .isThrownBy { client.movieDetails(999, "en-US") }
+            .isThrownBy { client.movieDetails(999, Language.DEFAULT) }
             .satisfies({ assertThat(it.statusCode).isEqualTo(HttpStatus.NOT_FOUND) })
     }
 
     @ParameterizedTest
-    @ValueSource(ints = [401, 429, 500, 503])
+    @ValueSource(ints = [400, 401, 500, 503])
     fun `maps other error statuses to TmdbUnavailableException`(status: Int) {
         server.expect(requestTo("$BASE_URL/movie/upcoming?page=1&language=en-US"))
             .andRespond(withStatus(HttpStatus.valueOf(status)))
 
         assertThatExceptionOfType(TmdbUnavailableException::class.java)
-            .isThrownBy { client.moviePage(MovieCategory.UPCOMING, 1, "en-US") }
+            .isThrownBy { client.moviePage(MovieCategory.UPCOMING, 1, Language.DEFAULT) }
             .satisfies({ assertThat(it.statusCode).isEqualTo(HttpStatus.BAD_GATEWAY) })
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["12", "Wed, 21 Oct 2026 07:28:00 GMT"])
+    fun `maps 429 to TmdbRateLimitedException and keeps a valid Retry-After`(retryAfter: String) {
+        server.expect(requestTo(detailsUri(550)))
+            .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, retryAfter))
+
+        assertThatExceptionOfType(TmdbRateLimitedException::class.java)
+            .isThrownBy { client.movieDetails(550, Language.DEFAULT) }
+            .satisfies({
+                assertThat(it.statusCode).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+                assertThat(it.headers.getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo(retryAfter)
+            })
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["", "soon", "-5"])
+    fun `drops an invalid Retry-After`(retryAfter: String) {
+        server.expect(requestTo("$BASE_URL/movie/upcoming?page=1&language=en-US"))
+            .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, retryAfter))
+
+        assertThatExceptionOfType(TmdbRateLimitedException::class.java)
+            .isThrownBy { client.moviePage(MovieCategory.UPCOMING, 1, Language.DEFAULT) }
+            .satisfies({ assertThat(it.headers.containsHeader(HttpHeaders.RETRY_AFTER)).isFalse() })
+    }
+
+    @Test
+    fun `tolerates odd values instead of failing the whole response`() {
+        server.expect(requestTo(detailsUri(550)))
+            .andRespond(withSuccess(ODD_DETAILS_JSON, MediaType.APPLICATION_JSON))
+
+        val details = client.movieDetails(550, Language.DEFAULT)
+
+        assertThat(details.summary.releaseDate).isNull()
+        assertThat(details.summary.voteAverage).isZero()
+        assertThat(details.summary.voteCount).isZero()
+        assertThat(details.genres).containsExactly("Drama")
+        assertThat(details.trailer).isEqualTo(Trailer(name = "Trailer", site = "YouTube", key = "good"))
     }
 
     @Test
     fun `maps a 5xx on details to TmdbUnavailableException rather than 404`() {
-        server.expect(requestTo(URI.create("$BASE_URL/movie/550?language=en-US&append_to_response=videos&include_video_language=en%2Cnull")))
+        server.expect(requestTo(detailsUri(550)))
             .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR))
 
-        assertThatExceptionOfType(TmdbUnavailableException::class.java).isThrownBy { client.movieDetails(550, "en-US") }
+        assertThatExceptionOfType(TmdbUnavailableException::class.java).isThrownBy {
+            client.movieDetails(550, Language.DEFAULT)
+        }
     }
 
     @Test
@@ -115,7 +157,7 @@ class TmdbClientTest {
             .andRespond(withException(SocketTimeoutException("Read timed out")))
 
         assertThatExceptionOfType(TmdbTimeoutException::class.java)
-            .isThrownBy { client.moviePage(MovieCategory.TOP_RATED, 1, "en-US") }
+            .isThrownBy { client.moviePage(MovieCategory.TOP_RATED, 1, Language.DEFAULT) }
             .satisfies({ assertThat(it.statusCode).isEqualTo(HttpStatus.GATEWAY_TIMEOUT) })
     }
 
@@ -125,8 +167,14 @@ class TmdbClientTest {
             .andRespond(withSuccess("""{"page":"not a number"""", MediaType.APPLICATION_JSON))
 
         assertThatExceptionOfType(TmdbUnavailableException::class.java)
-            .isThrownBy { client.moviePage(MovieCategory.TOP_RATED, 1, "en-US") }
+            .isThrownBy { client.moviePage(MovieCategory.TOP_RATED, 1, Language.DEFAULT) }
     }
+
+    private fun detailsUri(movieId: Int, language: String = "en-US", videoLanguages: String = "en%2Cnull"): URI =
+        URI.create(
+            "$BASE_URL/movie/$movieId?language=$language&append_to_response=videos" +
+                "&include_video_language=$videoLanguages",
+        )
 
     private companion object {
         const val BASE_URL = "https://tmdb.test/3"
@@ -171,7 +219,29 @@ class TmdbClientTest {
                 "results": [
                   { "name": "Teaser", "site": "YouTube", "key": "teaser", "type": "Teaser", "official": true },
                   { "name": "Fan Trailer", "site": "YouTube", "key": "fan", "type": "Trailer", "official": false },
-                  { "name": "Official Trailer", "site": "YouTube", "key": "official", "type": "Trailer", "official": true }
+                  {
+                    "name": "Official Trailer", "site": "YouTube", "key": "official",
+                    "type": "Trailer", "official": true
+                  }
+                ]
+              }
+            }
+        """
+
+        const val ODD_DETAILS_JSON = """
+            {
+              "id": 550,
+              "title": "Fight Club",
+              "release_date": "15/10/1999",
+              "vote_average": null,
+              "vote_count": null,
+              "genres": [{ "id": 18, "name": "Drama" }, { "id": 0, "name": null }],
+              "videos": {
+                "results": [
+                  { "name": null, "site": "YouTube", "key": null, "type": "Trailer", "official": true },
+                  { "site": null, "key": "nosite", "type": "Trailer" },
+                  { "name": null, "site": "YouTube", "key": "good", "type": "Trailer", "official": null },
+                  {}
                 ]
               }
             }

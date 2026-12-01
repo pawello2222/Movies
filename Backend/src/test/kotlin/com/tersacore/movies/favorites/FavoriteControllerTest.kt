@@ -3,6 +3,9 @@ package com.tersacore.movies.favorites
 import com.tersacore.movies.common.ImageUrlResolver
 import com.tersacore.movies.common.TmdbProperties
 import com.tersacore.movies.movies.MovieNotFoundException
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -19,9 +22,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.assertj.MockMvcTester
-import java.time.Instant
-import java.time.LocalDate
-import java.util.UUID
 
 @WebMvcTest(FavoriteController::class)
 @Import(ImageUrlResolver::class)
@@ -66,13 +66,39 @@ class FavoriteControllerTest(@Autowired private val mvc: MockMvcTester) {
 
         val result = assertThat(add("""{"movieId":550}"""))
             .hasStatus(HttpStatus.CREATED)
-            .hasHeader("Location", "$favorites/550")
+            .hasHeader("Location", "http://localhost$favorites/550")
             .bodyJson()
 
         result.extractingPath("$.movieId").isEqualTo(550)
         result.extractingPath("$.title").isEqualTo("Movie 550")
+        result.extractingPath("$.overview").isEqualTo("Overview of movie 550")
         result.extractingPath("$.releaseDate").isEqualTo("1999-10-15")
         result.extractingPath("$.voteAverage").isEqualTo(8.4)
+        result.extractingPath("$.voteCount").isEqualTo(1234)
+        result.extractingPath("$.backdropUrl").isEqualTo("https://image.tmdb.org/t/p/w1280/backdrop-550.jpg")
+    }
+
+    @Test
+    fun `reads a favorite with every snapshot field`() {
+        given(favoriteService.favorite(userId, 550)).willReturn(favorite(550).copy(backdropPath = null))
+
+        val result = assertThat(mvc.get().uri("$favorites/550")).hasStatusOk().bodyJson()
+
+        result.extractingPath("$.movieId").isEqualTo(550)
+        result.extractingPath("$.posterUrl").isEqualTo("https://image.tmdb.org/t/p/w500/poster-550.jpg")
+        result.extractingPath("$.backdropUrl").isNull()
+        result.extractingPath("$.addedAt").isEqualTo("2026-12-01T00:00:00Z")
+    }
+
+    @Test
+    fun `answers 404 when reading a movie that isn't a favorite`() {
+        given(favoriteService.favorite(userId, 550)).willThrow(FavoriteNotFoundException(userId, 550))
+
+        assertThat(mvc.get().uri("$favorites/550"))
+            .hasStatus(HttpStatus.NOT_FOUND)
+            .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .bodyJson()
+            .extractingPath("$.instance").isEqualTo("$favorites/550")
     }
 
     @ParameterizedTest
@@ -84,6 +110,19 @@ class FavoriteControllerTest(@Autowired private val mvc: MockMvcTester) {
             .bodyJson()
 
         result.extractingPath("$.instance").isEqualTo(favorites)
+        result.extractingPath("$.errors[0].field").isEqualTo("movieId")
+        result.extractingPath("$.errors[0].message").isEqualTo("is required")
+        verifyNoInteractions(favoriteService)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["550.9", "550.0", "5.5e2"])
+    fun `rejects a fractional movie id instead of truncating it`(movieId: String) {
+        val result = assertThat(add("""{"movieId":$movieId}"""))
+            .hasStatus(HttpStatus.BAD_REQUEST)
+            .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .bodyJson()
+
         result.extractingPath("$.errors[0].field").isEqualTo("movieId")
         result.extractingPath("$.errors[0].message").isEqualTo("must be an integer")
         verifyNoInteractions(favoriteService)
@@ -165,13 +204,15 @@ class FavoriteControllerTest(@Autowired private val mvc: MockMvcTester) {
 
     private fun add(body: String) = mvc.post().uri(favorites).contentType(MediaType.APPLICATION_JSON).content(body)
 
-    private fun favorite(movieId: Int, createdAt: Instant = Instant.parse("2026-12-01T00:00:00Z")) =
-        Favorite(
-            id = FavoriteId(userId, movieId),
-            title = "Movie $movieId",
-            posterPath = "/poster-$movieId.jpg",
-            releaseDate = LocalDate.of(1999, 10, 15),
-            voteAverage = 8.4,
-            createdAt = createdAt,
-        )
+    private fun favorite(movieId: Int, createdAt: Instant = Instant.parse("2026-12-01T00:00:00Z")) = Favorite(
+        id = FavoriteId(userId, movieId),
+        title = "Movie $movieId",
+        overview = "Overview of movie $movieId",
+        posterPath = "/poster-$movieId.jpg",
+        backdropPath = "/backdrop-$movieId.jpg",
+        releaseDate = LocalDate.of(1999, 10, 15),
+        voteAverage = 8.4,
+        voteCount = 1234,
+        createdAt = createdAt,
+    )
 }

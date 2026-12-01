@@ -32,6 +32,8 @@ enum Theme {
         static let cardHeartDiameter: CGFloat = 32
         static let primaryButtonHeight: CGFloat = 50
         static let stateButtonMinWidth: CGFloat = 160
+        /// Below this width the inline card's text would get cramped, so its button moves under the text.
+        static let inlineCardTextMinWidth: CGFloat = 160
         static let popoverWidth: CGFloat = 300
         static let popoverMaxHeight: CGFloat = 420
         static let skeletonTitleHeight: CGFloat = 12
@@ -40,6 +42,15 @@ enum Theme {
         static let skeletonLineHeight: CGFloat = 12
         /// Poster widths are rounded up to this step before downsampling, so tiny layout changes reuse the cache.
         static let posterWidthStep: CGFloat = 50
+        /// The width the blurred details backdrop is decoded at; the blur hides any lack of detail.
+        static let backdropDecodeWidth: CGFloat = 100
+        static let trailerAspectRatio: CGFloat = 16.0 / 9.0
+    }
+
+    /// How many placeholder elements loading states draw.
+    enum Placeholder {
+        static let gridCardCount = 6
+        static let overviewLineCount = 4
     }
 
     enum Palette {
@@ -52,6 +63,9 @@ enum Theme {
         static let skeleton = Color(.skeleton)
         static let skeletonHighlight = Color(.skeletonHighlight)
         static let placeholderIcon = Color(.textSecondary).opacity(0.6)
+        /// Video is letterboxed on black in both appearances, like every system player.
+        static let playerBackground = Color.black
+        static let onPlayer = Color.white
     }
 
     enum Shadow {
@@ -71,6 +85,7 @@ enum Theme {
         static let itemsAppear: Animation = .easeOut(duration: 0.2)
         static let appear: Animation = .easeOut(duration: 0.25)
         static let status: Animation = .smooth(duration: 0.35)
+        static let listChange: Animation = .default
         static let shimmerDuration: Double = 1.2
         static let shimmerHighlightOpacity: Double = 0.9
         static let shimmerBandWidth: CGFloat = 0.6

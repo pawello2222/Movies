@@ -14,12 +14,9 @@ extension ObservableStore where Store == MovieListStore, State == MovieListState
         )
     }
 
-    /// Reloads page 1 and returns once it finished, so pull-to-refresh shows its spinner for the real duration.
-    /// The store marks the reload before `dispatch` returns, so the first state read here already reflects it.
+    /// Reloads page 1 and returns once it finished, so pull to refresh shows its spinner for the real duration.
+    /// The store marks the reload before `dispatch` returns (see `MovieListState.isReloading`).
     func refresh() async {
-        send(MovieListIntentRefresh.shared)
-        for await state in stateFlow where !state.isReloading {
-            return
-        }
+        await send(MovieListIntentRefresh.shared) { !$0.isReloading }
     }
 }

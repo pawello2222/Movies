@@ -5,7 +5,6 @@ import SwiftUI
 /// with the content (nothing ever slides underneath it). Holds no logic; every action is sent back as an intent.
 struct MovieListContent: View {
     let state: MovieListState
-    let health: AppHealth
     let transition: Namespace.ID
     let send: @MainActor (MovieListIntent) -> Void
     let onRefresh: @MainActor () async -> Void
@@ -55,13 +54,13 @@ struct MovieListContent: View {
 
     private var loadedContent: some View {
         VStack(spacing: Theme.Spacing.gridRowGap) {
-            if state.isShowingCachedContent, health != .offline {
+            if state.isShowingCachedContent, !state.isOffline {
                 AppInlineErrorCard(
                     title: .cachedNoticeTitle,
                     message: .cachedNoticeMessage,
-                    actionTitle: .actionRetry,
-                    systemImage: "clock.arrow.circlepath"
-                ) { send(MovieListIntentRetry.shared) }
+                    systemImage: "clock.arrow.circlepath",
+                    action: .init(title: .actionRetry) { send(MovieListIntentRetry.shared) }
+                )
             }
             LazyVGrid(columns: columns, spacing: Theme.Spacing.gridRowGap) {
                 items
@@ -75,7 +74,7 @@ struct MovieListContent: View {
 
     private var skeletonGrid: some View {
         LazyVGrid(columns: columns, spacing: Theme.Spacing.gridRowGap) {
-            ForEach(0..<6, id: \.self) { _ in MovieCardSkeleton() }
+            ForEach(0..<Theme.Placeholder.gridCardCount, id: \.self) { _ in MovieCardSkeleton() }
         }
         .padding(.horizontal, Theme.Spacing.screenMargin)
         .padding(.top, Theme.Spacing.s)
@@ -100,7 +99,14 @@ struct MovieListContent: View {
             .buttonStyle(.plain)
             .transition(.opacity)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: item.movie.accessibilitySummary(isFavorite: item.isFavorite)))
+            .accessibilityLabel(
+                Text(
+                    verbatim: item.movie.accessibilitySummary(
+                        isUnreleased: item.isUnreleased,
+                        isFavorite: item.isFavorite
+                    )
+                )
+            )
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: Text(item.isFavorite ? .favoriteRemove : .favoriteAdd)) {
                 toggleFavorite(item)
@@ -129,8 +135,8 @@ struct MovieListContent: View {
             AppInlineErrorCard(
                 title: .pagingErrorTitle,
                 message: failure.error.shortMessage,
-                actionTitle: .actionRetry
-            ) { send(MovieListIntentRetry.shared) }
+                action: .init(title: .actionRetry) { send(MovieListIntentRetry.shared) }
+            )
         default:
             EmptyView()
         }
@@ -147,7 +153,7 @@ struct MovieListContent: View {
 
     @ViewBuilder
     private func errorState(_ error: DataError) -> some View {
-        if health == .offline {
+        if state.isOffline {
             AppStateView(
                 systemImage: "wifi.slash",
                 title: .offlineEmptyTitle,

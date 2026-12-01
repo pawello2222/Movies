@@ -27,7 +27,7 @@ struct MovieCard: View {
                 .foregroundStyle(.primary)
                 .lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
-            MovieMetaText(movie: item.movie)
+            MovieMetaText(meta: item.movie.meta(isUnreleased: item.isUnreleased))
         }
     }
 }

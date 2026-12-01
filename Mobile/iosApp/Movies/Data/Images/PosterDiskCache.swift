@@ -2,10 +2,12 @@ import CryptoKit
 import Foundation
 
 /// Original poster bytes on disk, one file per URL (named by its SHA-256). A file's modification date is when it
-/// was stored; files older than `maxAge` count as missing and are swept by `removeExpiredFiles()`.
+/// was stored. Files older than `maxAge` are stale: the loader revalidates them but still serves them when the network
+/// fails, so posters stay available offline. Only files older than `retention` are deleted (`removeExpiredFiles()`).
 nonisolated struct PosterDiskCache {
     let directory: URL
     let maxAge: TimeInterval
+    let retention: TimeInterval
     let now: @Sendable () -> Date
 
     private var fileManager: FileManager { .default }
@@ -18,10 +20,10 @@ nonisolated struct PosterDiskCache {
         SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// The fresh bytes stored for `key`, with when they were stored, or `nil` when missing or expired.
+    /// The bytes stored for `key` (fresh or stale), with when they were stored, or `nil` when missing.
     func data(forKey key: String) -> (data: Data, storedAt: Date)? {
         let file = fileURL(forKey: key)
-        guard let storedAt = modificationDate(of: file), isFresh(storedAt) else { return nil }
+        guard let storedAt = modificationDate(of: file) else { return nil }
         do {
             return (try Data(contentsOf: file), storedAt)
         } catch {
@@ -47,7 +49,7 @@ nonisolated struct PosterDiskCache {
         remove(fileURL(forKey: key))
     }
 
-    /// Deletes expired files so the cache doesn't grow without bound.
+    /// Deletes files past the retention horizon so the cache doesn't grow without bound.
     func removeExpiredFiles() {
         let files: [URL]
         do {
@@ -61,7 +63,7 @@ nonisolated struct PosterDiskCache {
             Log.posters.error("Listing the poster cache failed: \(error.localizedDescription, privacy: .public)")
             return
         }
-        for file in files where !isFresh(modificationDate(of: file)) {
+        for file in files where !isRetained(modificationDate(of: file)) {
             remove(file)
         }
     }
@@ -69,6 +71,11 @@ nonisolated struct PosterDiskCache {
     func isFresh(_ date: Date?) -> Bool {
         guard let date else { return false }
         return now().timeIntervalSince(date) < maxAge
+    }
+
+    private func isRetained(_ date: Date?) -> Bool {
+        guard let date else { return false }
+        return now().timeIntervalSince(date) < retention
     }
 
     // MARK: - Private

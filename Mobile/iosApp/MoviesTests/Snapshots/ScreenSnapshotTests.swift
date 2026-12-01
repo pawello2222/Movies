@@ -46,7 +46,7 @@ struct ScreenSnapshotTests {
     @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListCachedContent(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
-            ListScreen(state: fixtures.listShowingCachedContent()),
+            ListScreen(state: fixtures.listShowingCachedContent(isOffline: false)),
             named: "list-cached",
             variant: variant
         )
@@ -64,7 +64,7 @@ struct ScreenSnapshotTests {
     @Test(arguments: SnapshotVariant.allCases)
     func movieListError(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
-            ListScreen(state: fixtures.listFailed(error: DataErrorTimeout.shared)),
+            ListScreen(state: fixtures.listFailed(error: DataErrorTimeout.shared, isOffline: false)),
             named: "list-error",
             variant: variant
         )
@@ -73,7 +73,7 @@ struct ScreenSnapshotTests {
     @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListOfflineNothingCached(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
-            ListScreen(state: fixtures.listFailed(error: DataErrorNetwork.shared), health: .offline),
+            ListScreen(state: fixtures.listFailed(error: DataErrorNetwork.shared, isOffline: true), health: .offline),
             named: "list-offline-empty",
             variant: variant
         )
@@ -82,7 +82,7 @@ struct ScreenSnapshotTests {
     @Test(arguments: SnapshotVariant.colorSchemes)
     func movieListOfflineWithCache(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
-            ListScreen(state: fixtures.listShowingCachedContent(), health: .offline),
+            ListScreen(state: fixtures.listShowingCachedContent(isOffline: true), health: .offline),
             named: "list-offline-cached",
             variant: variant
         )
@@ -130,6 +130,15 @@ struct ScreenSnapshotTests {
     }
 
     @Test(arguments: SnapshotVariant.colorSchemes)
+    func favoritesError(_ variant: SnapshotVariant) {
+        assertScreenSnapshot(
+            FavoritesScreenFixture(state: fixtures.favoritesFailed()),
+            named: "favorites-error",
+            variant: variant
+        )
+    }
+
+    @Test(arguments: SnapshotVariant.colorSchemes)
     func favoritesEmpty(_ variant: SnapshotVariant) {
         assertScreenSnapshot(
             FavoritesScreenFixture(state: fixtures.favoritesEmpty()),
@@ -153,7 +162,6 @@ private struct ListScreen: View {
         NavigationStack {
             MovieListContent(
                 state: state,
-                health: health,
                 transition: transition,
                 send: { _ in },
                 onRefresh: {},
@@ -177,7 +185,7 @@ private struct DetailsScreen: View {
     var body: some View {
         NavigationStack {
             if let movie = state.displayedMovie {
-                MovieDetailsContent(movie: movie, status: state.status, onPlayTrailer: {}, onRetry: {})
+                MovieDetailsContent(movie: movie, state: state, onPlayTrailer: {}, onRetry: {})
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) { FavoriteButton(isFavorite: state.isFavorite) {} }
@@ -195,15 +203,27 @@ private struct FavoritesScreenFixture: View {
     var body: some View {
         NavigationStack {
             Group {
-                if state.isEmpty {
+                switch onEnum(of: state.status) {
+                case .loading:
+                    Color.clear
+                case .failed(let failure):
                     AppStateView(
-                        systemImage: "heart",
-                        title: .favoritesEmptyTitle,
-                        message: .favoritesEmptyMessage,
-                        primary: .init(title: .actionBrowseMovies) {}
+                        systemImage: "exclamationmark.triangle",
+                        title: .favoritesErrorTitle,
+                        message: failure.error.message,
+                        primary: .init(title: .actionTryAgain) {}
                     )
-                } else {
-                    FavoritesList(favorites: state.favorites, transition: transition) { _ in }
+                case .loaded(let loaded):
+                    if loaded.isEmpty {
+                        AppStateView(
+                            systemImage: "heart",
+                            title: .favoritesEmptyTitle,
+                            message: .favoritesEmptyMessage,
+                            primary: .init(title: .actionBrowseMovies) {}
+                        )
+                    } else {
+                        FavoritesList(favorites: loaded.items, transition: transition) { _ in }
+                    }
                 }
             }
             .navigationTitle(Text(.tabFavorites))

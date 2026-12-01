@@ -5,18 +5,22 @@ struct AppRootView: View {
     let container: DIContainer
 
     @State private var selection: AppTab = .movies
-    @State private var status: AppStatusViewModel
+    @State private var statusStorage = LazyViewModel<AppStatusViewModel>()
 
-    init(container: DIContainer) {
-        self.container = container
-        _status = State(initialValue: AppStatusViewModel(container.shared.appStatusStore()))
-    }
+    private var status: AppStatusViewModel { statusStorage(container.makeAppStatusViewModel) }
 
     var body: some View {
+        let health = status.state.health
         TabView(selection: $selection) {
             Tab(value: AppTab.movies) {
-                MovieListScreen(container: container, status: status) { selection = .favorites }
-                    .offlineIndicator(health: status.state.health)
+                MovieListScreen(
+                    makeViewModel: container.makeMovieListViewModel,
+                    makeDetailsViewModel: container.makeMovieDetailsViewModel,
+                    isLimitedMode: health == .limited,
+                    onCheckAgain: { status.send(AppStatusIntentCheckAgain.shared) },
+                    onOpenFavorites: { selection = .favorites }
+                )
+                .offlineIndicator(health: health)
             } label: {
                 Label {
                     Text(.tabMovies)
@@ -25,8 +29,12 @@ struct AppRootView: View {
                 }
             }
             Tab(value: AppTab.favorites) {
-                FavoritesScreen(container: container) { selection = .movies }
-                    .offlineIndicator(health: status.state.health)
+                FavoritesScreen(
+                    makeViewModel: container.makeFavoritesViewModel,
+                    makeDetailsViewModel: container.makeMovieDetailsViewModel,
+                    onBrowseMovies: { selection = .movies }
+                )
+                .offlineIndicator(health: health)
             } label: {
                 Label {
                     Text(.tabFavorites)

@@ -20,10 +20,11 @@ final class PosterImageLoaderTests {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func makeLoader(maxAge: TimeInterval = 60) -> PosterImageLoader {
+    private func makeLoader(maxAge: TimeInterval = 60, retention: TimeInterval = 3600) -> PosterImageLoader {
         PosterImageLoader(
             directory: directory,
             maxAge: maxAge,
+            retention: retention,
             session: StubURLProtocol.makeSession(),
             now: { [clock] in clock.now }
         )
@@ -132,16 +133,27 @@ final class PosterImageLoaderTests {
         #expect(StubURLProtocol.requestCount(for: url) == 2, "the next attempt goes to the network again")
     }
 
-    @Test func removesOnlyExpiredFiles() async throws {
-        let other = URL(string: "https://image.tmdb.org/t/p/w500/other.jpg")!
-        StubURLProtocol.stub(other, with: .init(body: Self.pngData))
+    @Test func servesStaleImagesWhenRevalidationFails() async throws {
         let loader = makeLoader(maxAge: 60)
         _ = try await loader.image(for: url, maxPixelSize: 100)
-        clock.advance(by: 30)
-        _ = try await loader.image(for: other, maxPixelSize: 100)
-        clock.advance(by: 30)
+        clock.advance(by: 60)
+        StubURLProtocol.stub(url, with: .init(statusCode: 503))
 
-        await loader.removeExpiredFiles()
+        _ = try await makeLoader(maxAge: 60).image(for: url, maxPixelSize: 100)
+
+        #expect(StubURLProtocol.requestCount(for: url) == 2, "a stale image is revalidated first")
+    }
+
+    @Test func removesOnlyFilesPastTheRetentionHorizon() async throws {
+        let other = URL(string: "https://image.tmdb.org/t/p/w500/other.jpg")!
+        StubURLProtocol.stub(other, with: .init(body: Self.pngData))
+        let loader = makeLoader(maxAge: 60, retention: 600)
+        _ = try await loader.image(for: url, maxPixelSize: 100)
+        clock.advance(by: 300)
+        _ = try await loader.image(for: other, maxPixelSize: 100)
+        clock.advance(by: 300)
+
+        await loader.trimDiskCache()
 
         #expect(cachedFiles == [PosterDiskCache.key(for: other)])
     }

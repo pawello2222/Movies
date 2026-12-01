@@ -20,7 +20,7 @@ struct YouTubePlayerView: UIViewRepresentable {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.isOpaque = false
-        webView.backgroundColor = .black
+        webView.backgroundColor = UIColor(Theme.Palette.playerBackground)
         webView.scrollView.isScrollEnabled = false
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator

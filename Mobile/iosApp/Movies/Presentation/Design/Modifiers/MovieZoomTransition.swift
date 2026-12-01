@@ -1,24 +1,9 @@
 import SwiftUI
 
 extension View {
-    /// The list → details zoom (TOKENS: Motion). Under Reduce Motion the system's default transition is used,
-    /// which honours the cross-fade preference.
+    /// The list → details zoom (TOKENS: Motion). Applied unconditionally so the view's identity never changes; under
+    /// Reduce Motion the system itself replaces the zoom with a cross-fade.
     func movieZoomTransition(sourceID: Int32, in namespace: Namespace.ID) -> some View {
-        modifier(MovieZoomTransition(sourceID: sourceID, namespace: namespace))
-    }
-}
-
-private struct MovieZoomTransition: ViewModifier {
-    let sourceID: Int32
-    let namespace: Namespace.ID
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        if reduceMotion {
-            content
-        } else {
-            content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
-        }
+        navigationTransition(.zoom(sourceID: sourceID, in: namespace))
     }
 }

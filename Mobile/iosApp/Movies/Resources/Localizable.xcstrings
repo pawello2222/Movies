@@ -320,7 +320,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your iPhone couldn’t read saved data. Free up some space, then try again."
+            "value": "This device couldn’t read saved data. Free up some space, then try again."
           }
         }
       }
@@ -416,7 +416,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the heart on any movie to save it here. Favorites stay on this iPhone and work without a connection."
+            "value": "Tap the heart on any movie to save it here. Favorites stay on this device and work without a connection."
           }
         }
       }
@@ -452,7 +452,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved on this iPhone. Available offline."
+            "value": "Saved on this device. Available offline."
           }
         }
       }
@@ -697,18 +697,6 @@
         }
       }
     },
-    "status_limited": {
-      "comment": "Short toolbar chip label while the backend is unavailable.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limited"
-          }
-        }
-      }
-    },
     "status_limited_accessibility": {
       "comment": "Accessibility label of the Limited chip.",
       "extractionState": "manual",
@@ -740,7 +728,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Movies service isn’t responding, so movies come straight from TMDB. Browsing works as usual. Favorite changes are saved on this iPhone and sync when the service is back."
+            "value": "The Movies service isn’t responding, so movies come straight from TMDB. Browsing works as usual. Favorite changes are saved on this device and sync when the service is back."
           }
         }
       }

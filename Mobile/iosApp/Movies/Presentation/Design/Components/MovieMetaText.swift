@@ -1,9 +1,9 @@
 import Shared
 import SwiftUI
 
-/// "2024 · ★ 7.8", or "Coming Feb 12, 2027" for unreleased movies.
+/// "2024 · ★ 7.8", or "Coming Feb 12, 2027" for unreleased movies (see `Movie.meta(isUnreleased:)`).
 struct MovieMetaText: View {
-    let movie: Movie
+    let meta: MovieMeta
 
     var body: some View {
         content
@@ -15,19 +15,20 @@ struct MovieMetaText: View {
 
     @ViewBuilder
     private var content: some View {
-        if movie.isUnreleased(), let date = movie.releaseDate {
-            Text(.releaseComing(date.displayText))
-        } else {
+        switch meta {
+        case .upcoming(let releaseDate):
+            Text(.releaseComing(releaseDate))
+        case .released(let year, let rating):
             HStack(spacing: Theme.Spacing.xs) {
-                if let year = movie.yearText {
+                if let year {
                     Text(verbatim: year)
                 }
-                if movie.yearText != nil, movie.hasRating {
+                if year != nil, rating != nil {
                     Text(.metaSeparator)
                 }
-                if movie.hasRating {
+                if let rating {
                     Label {
-                        Text(verbatim: movie.ratingText)
+                        Text(verbatim: rating)
                     } icon: {
                         Image(systemName: "star.fill").foregroundStyle(Theme.Palette.accent)
                     }

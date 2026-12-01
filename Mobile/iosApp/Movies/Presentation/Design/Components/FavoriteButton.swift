@@ -41,7 +41,9 @@ struct FavoriteButton: View {
             image
                 .font(.footnote.weight(.semibold))
                 .frame(width: glassDiameter, height: glassDiameter)
-                .glassBackground(in: Circle())
+                .glassBackground(in: Circle(), interactive: true)
+                // Keeps the circle off the artwork's edges at every text size; the hit area grows with it.
+                .padding(Theme.Spacing.s)
         case .plain:
             image.font(.body.weight(.semibold))
         }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The small "Limited" toolbar chip shown while the backend is down and TMDB is used directly.
+/// The icon-only "Limited" toolbar button shown while the backend is down and TMDB is used directly.
 /// It explains itself in a popover with a "Check Again" action.
 struct LimitedModeChip: View {
     let onCheckAgain: () -> Void
@@ -24,21 +24,15 @@ struct LimitedModeChip: View {
 
     @ViewBuilder
     private var chipLabel: some View {
-        let label = Label {
-            Text(.statusLimited)
-        } icon: {
-            Image(systemName: "bolt.horizontal.circle")
-        }
-        .font(.footnote.weight(.semibold))
-        .labelStyle(AppCompactLabelStyle())
+        let icon = Image(systemName: "bolt.horizontal.circle")
+            .font(.body.weight(.semibold))
+            .frame(minWidth: Theme.Size.minimumHitTarget, minHeight: Theme.Size.minimumHitTarget)
+            .contentShape(.rect)
         if #available(iOS 26.0, *) {
             // The navigation bar supplies the glass container.
-            label
+            icon
         } else {
-            label
-                .padding(.horizontal, Theme.Spacing.m)
-                .padding(.vertical, Theme.Spacing.xs)
-                .glassBackground()
+            icon.glassBackground(in: Circle())
         }
     }
 

@@ -17,14 +17,17 @@ final class PosterImageOverride: Sendable {
     }
 }
 
-/// A 2:3 poster loaded through the `PosterImageLoader`, decoded for the width it's actually shown at.
+/// A 2:3 poster loaded through the `PosterImageLoader`, decoded for the width it's actually shown at (or at
+/// `decodeWidth`, for art that never needs detail). A poster that failed loads again when the device comes back online.
 struct PosterImageView: View {
     let url: String?
     var cornerRadius: CGFloat = Theme.Radius.poster
+    var decodeWidth: CGFloat?
 
     @Environment(\.posterImageLoader) private var loader
     @Environment(\.posterImageOverride) private var posterImageOverride
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.isOffline) private var isOffline
     @State private var width: CGFloat = 0
     @State private var image: UIImage?
     @State private var loadedKey: LoadKey?
@@ -35,7 +38,15 @@ struct PosterImageView: View {
         let width: CGFloat
     }
 
+    /// Restarts the load when the poster or its size changes, and when connectivity changes while there is no
+    /// image yet (so a failed poster retries once the device is back online).
+    private struct TaskKey: Equatable {
+        let load: LoadKey
+        let isOffline: Bool
+    }
+
     var body: some View {
+        let key = LoadKey(url: url, width: decodeWidth ?? width)
         Rectangle()
             .fill(Theme.Palette.surface)
             .aspectRatio(Theme.Size.posterAspectRatio, contentMode: .fit)
@@ -46,7 +57,7 @@ struct PosterImageView: View {
             } action: {
                 width = $0
             }
-            .task(id: LoadKey(url: url, width: width)) { await load(LoadKey(url: url, width: width)) }
+            .task(id: TaskKey(load: key, isOffline: image == nil && isOffline)) { await load(key) }
             .accessibilityHidden(true)
     }
 
@@ -81,6 +92,7 @@ struct PosterImageView: View {
             let loaded = try await loader.image(for: url, maxPixelSize: maxPixelSize)
             guard !Task.isCancelled else { return }
             loadedKey = key
+            didFail = false
             withAnimation(image == nil ? Theme.Motion.appear : nil) { image = loaded }
         } catch {
             // A cancelled load (the cell scrolled away or the URL changed) is not a failure.

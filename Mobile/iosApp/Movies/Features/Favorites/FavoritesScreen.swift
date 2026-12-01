@@ -3,24 +3,21 @@ import SwiftUI
 
 /// The Favorites tab. Reads from the local store only, so it is fully usable offline.
 struct FavoritesScreen: View {
-    let container: DIContainer
+    let makeViewModel: () -> FavoritesViewModel
+    let makeDetailsViewModel: (Int32) -> MovieDetailsViewModel
     let onBrowseMovies: @MainActor () -> Void
 
-    @State private var viewModel: FavoritesViewModel
+    @State private var viewModelStorage = LazyViewModel<FavoritesViewModel>()
     @Namespace private var transition
 
-    init(container: DIContainer, onBrowseMovies: @escaping @MainActor () -> Void) {
-        self.container = container
-        self.onBrowseMovies = onBrowseMovies
-        _viewModel = State(initialValue: FavoritesViewModel(container.shared.favoritesStore()))
-    }
+    private var viewModel: FavoritesViewModel { viewModelStorage(makeViewModel) }
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle(Text(.tabFavorites))
                 .navigationDestination(for: MovieRoute.self) { route in
-                    MovieDetailsScreen(container: container, movieId: route.movieId)
+                    MovieDetailsScreen(makeViewModel: { makeDetailsViewModel(route.movieId) })
                         .movieZoomTransition(sourceID: route.movieId, in: transition)
                 }
         }
@@ -29,22 +26,29 @@ struct FavoritesScreen: View {
 
     @ViewBuilder
     private var content: some View {
-        let state = viewModel.state
-        if state.isLoading {
+        switch onEnum(of: viewModel.state.status) {
+        case .loading:
             // Local reads are near-instant; a spinner would only flash.
             Color.clear
-        } else if let error = state.error {
-            AppStateView(systemImage: "exclamationmark.triangle", title: .favoritesErrorTitle, message: error.message)
-        } else if state.isEmpty {
+        case .failed(let failure):
             AppStateView(
-                systemImage: "heart",
-                title: .favoritesEmptyTitle,
-                message: .favoritesEmptyMessage,
-                primary: .init(title: .actionBrowseMovies, perform: onBrowseMovies)
+                systemImage: "exclamationmark.triangle",
+                title: .favoritesErrorTitle,
+                message: failure.error.message,
+                primary: .init(title: .actionTryAgain) { viewModel.send(FavoritesIntentRetry.shared) }
             )
-        } else {
-            FavoritesList(favorites: state.favorites, transition: transition) { movieId in
-                viewModel.send(FavoritesIntentRemove(movieId: movieId))
+        case .loaded(let loaded):
+            if loaded.isEmpty {
+                AppStateView(
+                    systemImage: "heart",
+                    title: .favoritesEmptyTitle,
+                    message: .favoritesEmptyMessage,
+                    primary: .init(title: .actionBrowseMovies, perform: onBrowseMovies)
+                )
+            } else {
+                FavoritesList(favorites: loaded.items, transition: transition) { movieId in
+                    viewModel.send(FavoritesIntentRemove(movieId: movieId))
+                }
             }
         }
     }

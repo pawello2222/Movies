@@ -1,4 +1,3 @@
-import AVFoundation
 import Shared
 import SwiftUI
 
@@ -14,13 +13,12 @@ struct TrailerPlayerView: View {
         NavigationStack {
             player
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.black)
+                .background(Theme.Palette.playerBackground)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
         .preferredColorScheme(.dark)
-        .onAppear(perform: activatePlaybackAudio)
     }
 
     private var title: Text {
@@ -31,11 +29,11 @@ struct TrailerPlayerView: View {
     private var player: some View {
         ZStack {
             YouTubePlayerView(embedURL: trailer.embedUrl, phase: $phase) { openExternally($0) }
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .aspectRatio(Theme.Size.trailerAspectRatio, contentMode: .fit)
                 .opacity(phase == .failed ? 0 : 1)
             switch phase {
             case .loading:
-                ProgressView().tint(.white).accessibilityLabel(Text(.trailerLoading))
+                ProgressView().tint(Theme.Palette.onPlayer).accessibilityLabel(Text(.trailerLoading))
             case .failed:
                 AppStateView(
                     systemImage: "play.slash",
@@ -74,16 +72,5 @@ struct TrailerPlayerView: View {
     private func openExternally(_ url: URL?) {
         guard let url else { return }
         openURL(url)
-    }
-
-    /// Lets trailer audio play even with the Ring/Silent switch set to silent, like any video app.
-    private func activatePlaybackAudio() {
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        } catch {
-            Log.trailer.error(
-                "Setting the playback audio category failed: \(error.localizedDescription, privacy: .public)"
-            )
-        }
     }
 }

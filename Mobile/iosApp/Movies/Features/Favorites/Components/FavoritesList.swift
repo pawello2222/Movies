@@ -2,7 +2,7 @@ import Shared
 import SwiftUI
 
 struct FavoritesList: View {
-    let favorites: [FavoriteMovie]
+    let favorites: [FavoriteItem]
     let transition: Namespace.ID
     let onRemove: (Int32) -> Void
 
@@ -10,7 +10,7 @@ struct FavoritesList: View {
         List {
             Section {
                 ForEach(favorites, id: \.movie.id) { favorite in
-                    row(for: favorite.movie)
+                    row(for: favorite)
                 }
             } header: {
                 Text(.favoritesCount(favorites.count))
@@ -24,25 +24,33 @@ struct FavoritesList: View {
             }
         }
         .listStyle(.insetGrouped)
-        .animation(.default, value: favorites.map(\.movie.id))
+        .animation(Theme.Motion.listChange, value: favorites.map(\.movie.id))
     }
 
-    private func row(for movie: Movie) -> some View {
-        NavigationLink(value: MovieRoute(movieId: movie.id)) {
-            FavoriteRow(movie: movie) { onRemove(movie.id) }
+    private func row(for item: FavoriteItem) -> some View {
+        let movie = item.movie
+        return NavigationLink(value: MovieRoute(movieId: movie.id)) {
+            FavoriteRow(item: item)
         }
         .matchedTransitionSource(id: movie.id, in: transition)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                onRemove(movie.id)
-            } label: {
-                Label {
-                    Text(.actionRemove)
-                } icon: {
-                    Image(systemName: "heart.slash")
-                }
+            removeButton(for: movie)
+                .tint(Theme.Palette.destructive)
+        }
+        .contextMenu {
+            removeButton(for: movie)
+        }
+    }
+
+    private func removeButton(for movie: Movie) -> some View {
+        Button(role: .destructive) {
+            onRemove(movie.id)
+        } label: {
+            Label {
+                Text(.actionRemove)
+            } icon: {
+                Image(systemName: "heart.slash")
             }
-            .tint(Theme.Palette.destructive)
         }
     }
 }

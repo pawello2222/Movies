@@ -3,16 +3,14 @@ import SwiftUI
 
 struct MovieDetailsContent: View {
     let movie: Movie
-    let status: DetailsStatus
+    let state: MovieDetailsState
     let onPlayTrailer: () -> Void
     let onRetry: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
 
-    private var details: MovieDetails? {
-        (status as? DetailsStatusLoaded)?.details
-    }
+    private var status: DetailsStatus { state.status }
 
     var body: some View {
         ScrollView {
@@ -49,7 +47,7 @@ struct MovieDetailsContent: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             metaLine
-            if movie.hasRating {
+            if movie.shownRating(isUnreleased: state.isUnreleased) != nil {
                 RatingLine(movie: movie)
             }
         }
@@ -57,12 +55,7 @@ struct MovieDetailsContent: View {
     }
 
     private var metaLine: some View {
-        let parts = [
-            movie.isUnreleased() ? movie.releaseDate?.displayText : movie.yearText,
-            details?.runtimeText,
-            details?.genresText,
-        ].compactMap { $0 }
-        return Text(verbatim: parts.joined(separator: String(localized: .metaSeparatorSpaced)))
+        Text(verbatim: state.metaText() ?? "")
             .font(.subheadline)
             .foregroundStyle(Theme.Palette.textSecondary)
             .multilineTextAlignment(.center)
@@ -87,8 +80,7 @@ struct MovieDetailsContent: View {
             AppInlineErrorCard(
                 title: .detailsErrorTitle,
                 message: .detailsErrorMessage,
-                actionTitle: .actionTryAgain,
-                action: onRetry
+                action: .init(title: .actionTryAgain, perform: onRetry)
             )
         }
     }
@@ -125,18 +117,13 @@ private struct RatingLine: View {
         .monospacedDigit()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            Text(
-                verbatim: [
-                    String(localized: .movieRatingAccessibility(movie.ratingText)),
-                    String(localized: .detailsRatingCount(Int(movie.voteCount))),
-                ].formatted(.list(type: .and, width: .narrow))
-            )
+            Text(verbatim: movie.ratingAccessibilityLabel())
         )
     }
 
     private var score: some View {
         Label {
-            Text(.detailsRatingValue(movie.ratingText)).font(.headline)
+            Text(.detailsRatingValue(movie.ratingText())).font(.headline)
         } icon: {
             Image(systemName: "star.fill").foregroundStyle(Theme.Palette.accent)
         }
@@ -164,15 +151,20 @@ private struct OverviewSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The last skeleton line is shorter, like the end of a paragraph.
+    private func isLastLine(_ line: Int) -> Bool {
+        line == Theme.Placeholder.overviewLineCount - 1
+    }
+
     @ViewBuilder
     private func content(for text: String) -> some View {
         if isLoading {
             VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                ForEach(0..<4, id: \.self) { line in
+                ForEach(0..<Theme.Placeholder.overviewLineCount, id: \.self) { line in
                     Capsule()
                         .fill(Theme.Palette.skeleton)
                         .frame(height: Theme.Size.skeletonLineHeight)
-                        .padding(.trailing, line == 3 ? Theme.Size.heroPosterWidth / 2 : 0)
+                        .padding(.trailing, isLastLine(line) ? Theme.Size.heroPosterWidth / 2 : 0)
                 }
             }
             .shimmer()

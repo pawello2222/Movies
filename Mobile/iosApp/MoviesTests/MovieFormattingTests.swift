@@ -18,43 +18,44 @@ struct MovieFormattingTests {
         )
     }
 
-    @Test func yearComesFromTheReleaseDate() {
-        let year = movie(releaseDate: ReleaseDate(year: 2024, month: 5, day: 1)).yearText
+    private let enUS = Locale(identifier: "en_US")
 
-        #expect(year?.contains("2024") == true)
-        #expect(movie(releaseDate: nil).yearText == nil)
+    @Test func releaseDatesFormatInTheLocale() {
+        let date = ReleaseDate(year: 2027, month: 2, day: 12)
+
+        #expect(date.displayText(locale: enUS) == "Feb 12, 2027")
+        #expect(date.yearText(locale: enUS) == "2027")
     }
 
-    @Test func futureReleasesAreUnreleased() throws {
-        let now = try #require(ReleaseDate(year: 2026, month: 12, day: 1).date)
+    @Test func unreleasedMoviesShowTheirReleaseDateInsteadOfARating() {
+        let upcoming = movie(releaseDate: ReleaseDate(year: 2027, month: 2, day: 12))
 
-        #expect(movie(releaseDate: ReleaseDate(year: 2026, month: 12, day: 2)).isUnreleased(now: now))
-        #expect(!movie(releaseDate: ReleaseDate(year: 2026, month: 11, day: 30)).isUnreleased(now: now))
-        #expect(!movie(releaseDate: nil).isUnreleased(now: now))
+        #expect(upcoming.meta(isUnreleased: true, locale: enUS) == .upcoming(releaseDate: "Feb 12, 2027"))
+        #expect(upcoming.meta(isUnreleased: false, locale: enUS) == .released(year: "2027", rating: "7.8"))
     }
 
     @Test func ratingIsHiddenWithoutVotes() {
-        #expect(movie(releaseDate: nil, voteCount: 0).hasRating == false)
-        #expect(movie(releaseDate: nil, voteCount: 3).hasRating)
+        #expect(movie(releaseDate: nil, voteCount: 0).meta(isUnreleased: false) == .released(year: nil, rating: nil))
     }
 
-    @Test func ratingRoundsToOneDecimalPlace() {
-        let text = movie(releaseDate: nil, voteAverage: 7.84).ratingText
-
-        #expect(text == "7.8" || text == "7,8")
+    @Test func ratingRoundsToOneDecimalPlaceInTheLocale() {
+        #expect(movie(releaseDate: nil, voteAverage: 7.84).ratingText(locale: enUS) == "7.8")
+        #expect(movie(releaseDate: nil, voteAverage: 7.84).ratingText(locale: Locale(identifier: "pl_PL")) == "7,8")
     }
 
-    @Test func releaseDateTextContainsTheYear() {
-        #expect(ReleaseDate(year: 2027, month: 2, day: 12).displayText.contains("2027"))
-    }
-
-    @Test func accessibilitySummaryMentionsTitleAndFavoriteState() {
+    @Test func accessibilitySummaryListsTitleYearRatingAndFavoriteState() {
         let saved = movie(releaseDate: ReleaseDate(year: 2024, month: 5, day: 1))
 
-        let summary = saved.accessibilitySummary(isFavorite: true)
+        #expect(
+            saved.accessibilitySummary(isUnreleased: false, isFavorite: true, locale: enUS)
+                == "Title, 2024, Rated 7.8 out of 10, In Favorites"
+        )
+        #expect(saved.accessibilitySummary(isUnreleased: false, locale: enUS) == "Title, 2024, Rated 7.8 out of 10")
+    }
 
-        #expect(summary.hasPrefix("Title"))
-        #expect(summary.contains(String(localized: .favoriteStateOn)))
-        #expect(!saved.accessibilitySummary.contains(String(localized: .favoriteStateOn)))
+    @Test func contentLanguageComesFromTheLocale() {
+        #expect(DIContainer.contentLanguage(for: Locale(identifier: "pl_PL")) == "pl-PL")
+        #expect(DIContainer.contentLanguage(for: Locale(identifier: "de")) == "de")
+        #expect(DIContainer.contentLanguage(for: Locale(identifier: "")) == "en-US")
     }
 }

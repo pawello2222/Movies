@@ -21,7 +21,8 @@ struct AppStateView: View {
                 Image(systemName: systemImage)
             }
         } description: {
-            Text(message)
+            // The system's default secondary style is under 4.5:1 on white (TOKENS: secondaryLabel).
+            Text(message).foregroundStyle(Theme.Palette.textSecondary)
         } actions: {
             actions
         }

@@ -1,14 +1,17 @@
 package com.tersacore.movies.domain.repository
 
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 
 /** Whether the Movies backend is configured and currently answering. */
 internal interface BackendStatusRepository {
     val isConfigured: Boolean
 
-    /** `false` after a backend failure until a request succeeds again. */
-    val isHealthy: StateFlow<Boolean>
+    /** `false` after a backend failure until the backend answers again. Emits the current value first. */
+    val isHealthy: Flow<Boolean>
 
-    /** Probes the backend on the next request and retries favorites sync ("Check Again"). */
-    fun retryNow()
+    /** The latest value of [isHealthy]. */
+    val isHealthyNow: Boolean
+
+    /** Ends the current cool-down, so the next request probes the backend instead of waiting. */
+    fun resetCooldown()
 }

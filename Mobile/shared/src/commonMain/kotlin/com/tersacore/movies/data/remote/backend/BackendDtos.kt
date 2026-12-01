@@ -51,6 +51,8 @@ internal data class BackendFavoriteDto(
     val voteAverage: Double = 0.0,
     val voteCount: Int = 0,
     val addedAt: String? = null,
+    /** `true` while the backend waits for TMDB to fill in the movie; the movie fields are placeholders until then. */
+    val snapshotPending: Boolean = false,
 )
 
 @Serializable

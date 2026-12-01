@@ -1,5 +1,6 @@
 package com.tersacore.movies.platform
 
+import com.tersacore.movies.domain.service.ConnectivityMonitor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

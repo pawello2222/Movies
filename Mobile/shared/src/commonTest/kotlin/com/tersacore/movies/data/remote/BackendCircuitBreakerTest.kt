@@ -1,6 +1,6 @@
 package com.tersacore.movies.data.remote
 
-import com.tersacore.movies.data.remote.BackendCircuitBreaker
+import com.tersacore.movies.domain.error.DataError
 import com.tersacore.movies.support.TestClock
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -67,7 +67,7 @@ class BackendCircuitBreakerTest {
         assertTrue(tracker.recordSuccess())
         assertFalse(tracker.recordSuccess(), "already healthy")
         assertTrue(tracker.shouldTryBackend())
-        assertTrue(tracker.isBackendHealthy.value)
+        assertTrue(tracker.isHealthy)
     }
 
     @Test
@@ -76,6 +76,37 @@ class BackendCircuitBreakerTest {
         tracker.resetCooldown()
 
         assertTrue(tracker.shouldTryBackend())
-        assertFalse(tracker.isBackendHealthy.value)
+        assertFalse(tracker.isHealthy)
+    }
+
+    @Test
+    fun anAnswerToAProbeClosesTheCircuit() {
+        tracker.recordFailure()
+        clock.advance(1_000)
+        assertTrue(tracker.shouldTryBackend())
+
+        assertTrue(tracker.recordError(DataError.Client(429)), "the backend answered, so it recovered")
+        assertTrue(tracker.isHealthy)
+    }
+
+    @Test
+    fun aProbeThatNeverReachedTheBackendFreesTheSlot() {
+        tracker.recordFailure()
+        clock.advance(1_000)
+        assertTrue(tracker.shouldTryBackend())
+
+        assertFalse(tracker.recordError(DataError.Storage))
+
+        assertFalse(tracker.isHealthy)
+        assertTrue(tracker.shouldTryBackend(), "another request may probe right away")
+    }
+
+    @Test
+    fun healthFollowsTheCircuit() {
+        tracker.recordError(DataError.Timeout)
+        assertFalse(tracker.isHealthy)
+
+        tracker.recordSuccess()
+        assertTrue(tracker.isHealthy)
     }
 }

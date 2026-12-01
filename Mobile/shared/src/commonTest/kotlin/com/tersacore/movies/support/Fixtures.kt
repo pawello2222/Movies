@@ -5,7 +5,7 @@ import com.tersacore.movies.domain.model.MovieDetails
 import com.tersacore.movies.domain.model.MoviePage
 import com.tersacore.movies.domain.model.ReleaseDate
 import com.tersacore.movies.domain.model.Trailer
-import com.tersacore.movies.platform.Clock
+import com.tersacore.movies.domain.service.Clock
 
 fun movie(id: Int, title: String = "Movie $id") = Movie(
     id = id,
@@ -28,8 +28,10 @@ fun details(id: Int) = MovieDetails(
     trailer = Trailer.of("Official Trailer", "key${id}abc"),
 )
 
-internal class TestClock(var now: Long = 1_000_000L) : Clock {
+internal class TestClock(var now: Long = 1_000_000L, var today: ReleaseDate = ReleaseDate(2026, 6, 1)) : Clock {
     override fun nowEpochMillis(): Long = now
+
+    override fun today(): ReleaseDate = today
 
     fun advance(millis: Long) {
         now += millis

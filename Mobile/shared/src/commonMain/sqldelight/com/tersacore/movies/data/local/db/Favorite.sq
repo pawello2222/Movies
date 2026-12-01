@@ -1,5 +1,5 @@
 -- Favorites are local-first. sync_state: 'synced' | 'pending_add' | 'pending_delete' | 'local_only'
--- ('local_only' = the backend rejected it permanently; kept on device, never re-sent).
+-- ('local_only' = the backend rejected it; kept on device and only re-sent after an app start or backend recovery).
 CREATE TABLE favorite (
     movie_id INTEGER NOT NULL PRIMARY KEY,
     title TEXT NOT NULL,
@@ -37,3 +37,7 @@ UPDATE favorite SET sync_state = ? WHERE movie_id = ?;
 
 delete:
 DELETE FROM favorite WHERE movie_id = ?;
+
+-- Gives favorites the backend once rejected another chance (after an app start or a backend recovery).
+requeueLocalOnly:
+UPDATE favorite SET sync_state = 'pending_add' WHERE sync_state = 'local_only';

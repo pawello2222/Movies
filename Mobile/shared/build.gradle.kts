@@ -54,6 +54,11 @@ sqldelight {
     databases {
         create("MoviesDatabase") {
             packageName = "com.tersacore.movies.data.local.db"
+            // Snapshots of every released schema version (`<version>.db`); `verifySqlDelightMigration` (part of
+            // `check`) proves the `.sqm` migrations turn each into the current schema. After a schema change, add a
+            // migration and run `generateCommonMainMoviesDatabaseSchema` to snapshot the new version.
+            schemaOutputDirectory = file("src/commonMain/sqldelight/databases")
+            verifyMigrations = true
         }
     }
 }
@@ -64,3 +69,6 @@ ktlint {
         exclude { it.file.path.contains("/build/") }
     }
 }
+
+// The required test command (`jvmTest`) also proves the schema snapshots and migrations still match.
+tasks.named("jvmTest") { dependsOn("verifySqlDelightMigration") }

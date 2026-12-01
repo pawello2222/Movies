@@ -9,12 +9,12 @@ sealed interface ListStatus {
     /** Nothing to show yet. */
     data object LoadingFirstPage : ListStatus
 
-    /** Cached items are shown while page 1 reloads. */
+    /** Cached items are shown while the listing reloads. */
     data object Refreshing : ListStatus
 
     data object LoadingNextPage : ListStatus
 
-    /** Nothing cached and page 1 failed. */
+    /** Nothing cached and the first page failed. */
     data class FirstPageFailed(val error: DataError) : ListStatus
 
     data class NextPageFailed(val error: DataError) : ListStatus

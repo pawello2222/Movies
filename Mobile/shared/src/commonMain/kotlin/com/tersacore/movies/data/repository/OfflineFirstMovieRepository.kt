@@ -9,7 +9,14 @@ import com.tersacore.movies.domain.model.MovieCategory
 import com.tersacore.movies.domain.model.MovieDetails
 import com.tersacore.movies.domain.model.MoviePage
 import com.tersacore.movies.domain.repository.MovieRepository
-import com.tersacore.movies.platform.Clock
+import com.tersacore.movies.domain.service.Clock
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** The catalog from the network, cached on device so lists and details stay available offline. */
 internal class OfflineFirstMovieRepository(
@@ -17,15 +24,33 @@ internal class OfflineFirstMovieRepository(
     private val local: MovieLocalDataSource,
     private val favorites: FavoritesLocalDataSource,
     private val clock: Clock,
-    private val freshnessMillis: Long = DEFAULT_FRESHNESS_MILLIS,
 ) : MovieRepository {
 
-    override suspend fun cachedListing(category: MovieCategory): CachedListing? = local.listing(category)
+    override fun listing(category: MovieCategory): Flow<CachedListing?> = local.listing(category)
 
-    override suspend fun fetchPage(category: MovieCategory, page: Int): MoviePage {
-        val result = remote.moviePage(category, page)
-        local.savePage(category, result, fetchedAt = clock.nowEpochMillis())
-        return result
+    override suspend fun refresh(category: MovieCategory, pageCount: Int): Long {
+        val first = remote.moviePage(category, page = 1)
+        val lastPage = pageCount.coerceAtMost(first.totalPages)
+        // Later pages load in parallel (a few at a time); any failure cancels the rest and leaves the cache as it was.
+        val rest = if (lastPage < 2) {
+            emptyList()
+        } else {
+            val permits = Semaphore(MAX_PARALLEL_PAGE_REQUESTS)
+            coroutineScope {
+                (2..lastPage).map { page ->
+                    async { permits.withPermit { remote.moviePage(category, page) } }
+                }.awaitAll()
+            }
+        }
+        val fetchedAt = clock.nowEpochMillis()
+        local.replaceListing(category, listOf(first) + rest, fetchedAt)
+        return fetchedAt
+    }
+
+    override suspend fun loadNextPage(category: MovieCategory): Int? {
+        val listing = local.listing(category).first()?.takeIf { it.hasMorePages } ?: return null
+        val page: MoviePage = remote.moviePage(category, listing.lastPage + 1)
+        return if (local.appendPage(category, page)) page.page else null
     }
 
     /** From any cached list first, then from favorites (which keep their own snapshot). */
@@ -37,10 +62,7 @@ internal class OfflineFirstMovieRepository(
         return details
     }
 
-    override fun isFresh(fetchedAtEpochMillis: Long): Boolean =
-        clock.nowEpochMillis() - fetchedAtEpochMillis < freshnessMillis
-
-    companion object {
-        const val DEFAULT_FRESHNESS_MILLIS: Long = 60 * 60 * 1000
+    private companion object {
+        const val MAX_PARALLEL_PAGE_REQUESTS = 4
     }
 }

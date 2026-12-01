@@ -4,10 +4,12 @@ import com.tersacore.movies.domain.repository.BackendStatusRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 
 internal class FakeBackendStatus(override val isConfigured: Boolean = true) : BackendStatusRepository {
-    override val isHealthy = MutableStateFlow(true)
-    var retries = 0
+    val healthy = MutableStateFlow(true)
+    override val isHealthy = healthy
+    override val isHealthyNow: Boolean get() = healthy.value
+    var cooldownResets = 0
 
-    override fun retryNow() {
-        retries++
+    override fun resetCooldown() {
+        cooldownResets++
     }
 }

@@ -3,17 +3,20 @@ package com.tersacore.movies.data.sync
 import app.cash.turbine.test
 import com.tersacore.movies.data.local.InstallationIdLocalDataSource
 import com.tersacore.movies.data.local.SqlDelightFavoritesLocalDataSource
+import com.tersacore.movies.data.local.SqlDelightMovieLocalDataSource
 import com.tersacore.movies.data.local.db.MoviesDatabase
 import com.tersacore.movies.data.remote.BackendCircuitBreaker
 import com.tersacore.movies.data.repository.LocalFirstFavoritesRepository
-import com.tersacore.movies.data.sync.FavoritesSynchronizer
 import com.tersacore.movies.domain.error.DataError
+import com.tersacore.movies.domain.model.MovieCategory
 import com.tersacore.movies.platform.PushConnectivityMonitor
 import com.tersacore.movies.support.FakeFavoritesRemote
+import com.tersacore.movies.support.RecordingErrorReporter
 import com.tersacore.movies.support.TestClock
-import com.tersacore.movies.support.add
 import com.tersacore.movies.support.createTestDriver
 import com.tersacore.movies.support.movie
+import com.tersacore.movies.support.page
+import com.tersacore.movies.support.pendingRemoteFavorite
 import com.tersacore.movies.support.remoteFavorite
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,16 +38,38 @@ class FavoritesSynchronizerTest {
     private val remote = FakeFavoritesRemote()
     private val connectivity = PushConnectivityMonitor()
     private val circuitBreaker = BackendCircuitBreaker(clock, baseCooldownMillis = 1_000)
+    private val errors = RecordingErrorReporter()
 
-    private class Subject(val repository: LocalFirstFavoritesRepository, val synchronizer: FavoritesSynchronizer)
+    /** Errors that aren't a definitive answer to a favorite write, but don't mean the backend is down either. */
+    private val nonDefinitiveErrors = listOf(
+        DataError.Unauthorized,
+        DataError.Client(429),
+        DataError.Client(405),
+        DataError.NotFound,
+        DataError.Unknown("unexpected"),
+    )
+
+    private class Subject(
+        val repository: LocalFirstFavoritesRepository,
+        val synchronizer: FavoritesSynchronizer,
+        val catalog: SqlDelightMovieLocalDataSource,
+    )
 
     private fun TestScope.subject(): Subject {
         val io = StandardTestDispatcher(testScheduler)
         val local = SqlDelightFavoritesLocalDataSource(database, io)
-        val installationId = InstallationIdLocalDataSource(database, io)
-        val synchronizer = FavoritesSynchronizer(remote, local, installationId, connectivity, circuitBreaker, clock)
-        val repository = LocalFirstFavoritesRepository(local, clock, onLocalChange = synchronizer::requestSync)
-        return Subject(repository, synchronizer)
+        val catalog = SqlDelightMovieLocalDataSource(database, io)
+        val synchronizer = FavoritesSynchronizer(
+            remote = remote,
+            local = local,
+            catalog = catalog,
+            installationId = InstallationIdLocalDataSource(database, io),
+            connectivity = connectivity,
+            circuitBreaker = circuitBreaker,
+            clock = clock,
+            errorReporter = errors,
+        )
+        return Subject(LocalFirstFavoritesRepository(local, clock, synchronizer), synchronizer, catalog)
     }
 
     private suspend fun Subject.ids() = repository.favoriteIds.first()
@@ -74,16 +99,6 @@ class FavoritesSynchronizerTest {
     }
 
     @Test
-    fun toggleAddsThenRemoves() = runTest {
-        val s = subject()
-
-        assertTrue(s.repository.toggle(movie(1)))
-        assertEquals(setOf(1), s.ids())
-        assertFalse(s.repository.toggle(movie(1)))
-        assertEquals(emptySet(), s.ids())
-    }
-
-    @Test
     fun removingAndReAddingMovesTheFavoriteToTheTop() = runTest {
         val s = subject()
         s.repository.add(movie(1))
@@ -92,8 +107,8 @@ class FavoritesSynchronizerTest {
         s.synchronizer.syncNow()
 
         clock.advance(1)
-        s.repository.toggle(movie(1))
-        s.repository.toggle(movie(1))
+        s.repository.remove(1)
+        s.repository.add(movie(1))
 
         assertEquals(listOf(1, 2), s.repository.favorites.first().map { it.movie.id })
     }
@@ -143,19 +158,88 @@ class FavoritesSynchronizerTest {
     }
 
     @Test
-    fun failedSyncKeepsChangesPendingAndRetriesLater() = runTest {
+    fun outageKeepsChangesPendingAndOpensTheCircuit() = runTest {
         val s = subject()
         s.repository.add(movie(1))
         remote.failure = DataError.Server(503)
 
         assertFalse(s.synchronizer.syncNow())
-        assertFalse(circuitBreaker.isBackendHealthy.value)
+        assertFalse(circuitBreaker.isHealthy)
+        assertEquals(
+            listOf<Pair<String, DataError>>("favorites.sync" to DataError.Server(503)),
+            errors.reports,
+            "reported, not swallowed",
+        )
 
         remote.failure = null
         clock.advance(60_000)
         assertTrue(s.synchronizer.syncNow())
         assertEquals(setOf(1), remote.stored.keys)
-        assertTrue(circuitBreaker.isBackendHealthy.value)
+        assertTrue(circuitBreaker.isHealthy)
+    }
+
+    @Test
+    fun nonDefinitiveAnswersToAnAddKeepItPendingWithoutTrippingTheCircuit() = runTest {
+        val s = subject()
+        s.repository.add(movie(1))
+        for (error in nonDefinitiveErrors) {
+            remote.addFailure = error
+
+            assertFalse(s.synchronizer.syncNow(), "$error stops the pass")
+            assertTrue(circuitBreaker.isHealthy, "$error doesn't mean the backend is down")
+        }
+
+        remote.addFailure = null
+        assertTrue(s.synchronizer.syncNow())
+
+        assertEquals(setOf(1), remote.stored.keys, "the add was never given up")
+    }
+
+    @Test
+    fun nonDefinitiveAnswersToADeleteKeepTheTombstoneSoTheFavoriteNeverComesBack() = runTest {
+        val s = subject()
+        s.repository.add(movie(1))
+        s.synchronizer.syncNow()
+        s.repository.remove(1)
+        for (error in nonDefinitiveErrors) {
+            remote.removeFailure = error
+
+            assertFalse(s.synchronizer.syncNow(), "$error stops the pass")
+            assertEquals(emptySet(), s.ids(), "$error: the server still has it, but it stays removed here")
+        }
+
+        remote.removeFailure = null
+        assertTrue(s.synchronizer.syncNow())
+
+        assertTrue(remote.stored.isEmpty())
+        assertEquals(emptySet(), s.ids())
+    }
+
+    @Test
+    fun aPassThatTookTheProbeAndGotAnAnswerClosesTheCircuit() = runTest {
+        val s = subject()
+        s.repository.add(movie(1))
+        circuitBreaker.recordFailure()
+        clock.advance(1_000)
+        remote.addFailure = DataError.Unauthorized
+
+        assertFalse(s.synchronizer.syncNow())
+
+        assertTrue(circuitBreaker.isHealthy, "a 401 proves the backend answers")
+    }
+
+    @Test
+    fun aPassThatTookTheProbeAndFailedLocallyFreesIt() = runTest {
+        val s = subject()
+        s.repository.add(movie(1))
+        circuitBreaker.recordFailure()
+        clock.advance(1_000)
+        remote.addFailure = DataError.Unknown("unexpected")
+
+        assertFalse(s.synchronizer.syncNow())
+
+        assertFalse(circuitBreaker.isHealthy)
+        assertTrue(circuitBreaker.shouldTryBackend(), "the next request may probe without waiting for the window")
     }
 
     @Test
@@ -186,9 +270,43 @@ class FavoritesSynchronizerTest {
     }
 
     @Test
+    fun aPendingServerSnapshotIsNotAdoptedWithoutACachedMovie() = runTest {
+        val s = subject()
+        remote.stored[7] = pendingRemoteFavorite(7)
+
+        assertTrue(s.synchronizer.syncNow())
+
+        assertEquals(emptySet(), s.ids(), "skipped until the backend fills it in")
+        assertEquals(setOf(7), remote.stored.keys)
+    }
+
+    @Test
+    fun aPendingServerSnapshotIsAdoptedFromTheCatalogCache() = runTest {
+        val s = subject()
+        s.catalog.replaceListing(MovieCategory.NOW_PLAYING, listOf(page(1, 1, 7)), fetchedAt = 0)
+        remote.stored[7] = pendingRemoteFavorite(7)
+
+        s.synchronizer.syncNow()
+
+        assertEquals(listOf(movie(7)), s.repository.favorites.first().map { it.movie })
+    }
+
+    @Test
+    fun aPendingServerSnapshotNeverOverwritesTheLocalOne() = runTest {
+        val s = subject()
+        s.repository.add(movie(7))
+        s.synchronizer.syncNow()
+        remote.stored[7] = pendingRemoteFavorite(7)
+
+        s.synchronizer.syncNow()
+
+        assertEquals(listOf(movie(7)), s.repository.favorites.first().map { it.movie })
+    }
+
+    @Test
     fun rejectedAddIsKeptLocallyWithoutEndlessRetries() = runTest {
         val s = subject()
-        remote.rejectAddWith = DataError.NotFound
+        remote.rejectAdds = true
         s.repository.add(movie(1))
 
         assertTrue(s.synchronizer.syncNow())
@@ -197,19 +315,35 @@ class FavoritesSynchronizerTest {
 
         assertEquals(setOf(1), s.ids())
         assertTrue(remote.calls.none { it.startsWith("add") })
+        assertTrue(circuitBreaker.isHealthy)
     }
 
     @Test
-    fun clientErrorOnAddNeitherBlocksTheQueueNorMarksTheBackendDown() = runTest {
+    fun rejectedAddsGetOneMoreChanceAfterAnAppStart() = runTest {
+        val previous = subject()
+        remote.rejectAdds = true
+        previous.repository.add(movie(1))
+        previous.synchronizer.syncNow()
+        remote.rejectAdds = false
+
         val s = subject()
-        remote.rejectAddWith = DataError.Client(400)
+        withSynchronizerStarted(s) { advanceUntilIdle() }
+
+        assertEquals(setOf(1), remote.stored.keys)
+    }
+
+    @Test
+    fun rejectedAddsGetOneMoreChanceAfterTheBackendRecovers() = runTest {
+        val s = subject()
+        remote.rejectAdds = true
         s.repository.add(movie(1))
+        s.synchronizer.syncNow()
+        remote.rejectAdds = false
 
-        assertTrue(s.synchronizer.syncNow())
+        s.synchronizer.onBackendRecovered()
+        s.synchronizer.syncNow()
 
-        assertTrue(circuitBreaker.isBackendHealthy.value)
-        assertTrue(circuitBreaker.shouldTryBackend())
-        assertEquals(setOf(1), s.ids())
+        assertEquals(setOf(1), remote.stored.keys)
     }
 
     @Test
@@ -257,7 +391,7 @@ class FavoritesSynchronizerTest {
         }
 
         assertEquals(setOf(1), remote.stored.keys)
-        assertTrue(circuitBreaker.isBackendHealthy.value)
+        assertTrue(circuitBreaker.isHealthy)
     }
 
     @Test

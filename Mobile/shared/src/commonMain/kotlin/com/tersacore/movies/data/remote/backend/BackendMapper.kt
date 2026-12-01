@@ -41,6 +41,7 @@ internal object BackendMapper {
         voteAverage = dto.voteAverage,
         voteCount = dto.voteCount,
         addedAtEpochMillis = dto.addedAt?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() },
+        snapshotPending = dto.snapshotPending,
     )
 
     private fun movieOf(

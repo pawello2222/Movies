@@ -35,7 +35,7 @@ class FailoverMovieRemoteDataSourceTest {
 
         assertEquals(1, primary.pageRequests.size)
         assertTrue(fallback.pageRequests.isEmpty())
-        assertTrue(circuitBreaker.isBackendHealthy.value)
+        assertTrue(circuitBreaker.isHealthy)
     }
 
     @Test
@@ -49,7 +49,7 @@ class FailoverMovieRemoteDataSourceTest {
         assertEquals(2, result.movies.single().id)
         assertEquals(1, primary.pageRequests.size, "circuit is open, so the second call skips the backend")
         assertEquals(2, fallback.pageRequests.size)
-        assertFalse(circuitBreaker.isBackendHealthy.value)
+        assertFalse(circuitBreaker.isHealthy)
     }
 
     @Test
@@ -64,7 +64,7 @@ class FailoverMovieRemoteDataSourceTest {
         val result = source.moviePage(category, 1)
 
         assertEquals(1, result.movies.single().id)
-        assertTrue(circuitBreaker.isBackendHealthy.value)
+        assertTrue(circuitBreaker.isHealthy)
         assertEquals(1, recoveries)
     }
 
@@ -76,7 +76,7 @@ class FailoverMovieRemoteDataSourceTest {
 
         assertEquals(1, primary.detailRequests, "the backend was asked first")
         assertEquals(5, result.movie.id)
-        assertTrue(circuitBreaker.isBackendHealthy.value)
+        assertTrue(circuitBreaker.isHealthy)
         assertTrue(circuitBreaker.shouldTryBackend())
     }
 
@@ -97,7 +97,7 @@ class FailoverMovieRemoteDataSourceTest {
 
         source.movieDetails(5)
 
-        assertTrue(circuitBreaker.isBackendHealthy.value, "a 404 from the backend still means it's up")
+        assertTrue(circuitBreaker.isHealthy, "a 404 from the backend still means it's up")
     }
 
     @Test
@@ -107,7 +107,7 @@ class FailoverMovieRemoteDataSourceTest {
 
         source.moviePage(category, 1)
 
-        assertTrue(circuitBreaker.isBackendHealthy.value)
+        assertTrue(circuitBreaker.isHealthy)
     }
 
     @Test
@@ -119,7 +119,7 @@ class FailoverMovieRemoteDataSourceTest {
 
         assertEquals(DataError.Network, error.error)
         assertTrue(fallback.pageRequests.isEmpty())
-        assertTrue(circuitBreaker.isBackendHealthy.value)
+        assertTrue(circuitBreaker.isHealthy)
     }
 
     @Test
@@ -135,6 +135,6 @@ class FailoverMovieRemoteDataSourceTest {
 
         assertFailsWith<DataException> { backendOnly.moviePage(category, 1) }
 
-        assertFalse(circuitBreaker.isBackendHealthy.value)
+        assertFalse(circuitBreaker.isHealthy)
     }
 }

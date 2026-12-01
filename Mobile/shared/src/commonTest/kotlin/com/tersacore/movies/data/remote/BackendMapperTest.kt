@@ -7,7 +7,9 @@ import com.tersacore.movies.data.remote.backend.BackendPageDto
 import com.tersacore.movies.data.remote.remoteJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class BackendMapperTest {
     @Test
@@ -63,6 +65,15 @@ class BackendMapperTest {
         val favorite = BackendMapper.favorite(remoteJson.decodeFromString<BackendFavoriteDto>(json))
 
         assertEquals(1_767_323_045_000, favorite.addedAtEpochMillis)
+    }
+
+    @Test
+    fun mapsPendingSnapshotFlagDefaultingToComplete() {
+        val pending = """{"movieId":5,"title":"","snapshotPending":true}"""
+        val legacy = """{"movieId":5,"title":"Five"}"""
+
+        assertTrue(BackendMapper.favorite(remoteJson.decodeFromString<BackendFavoriteDto>(pending)).snapshotPending)
+        assertFalse(BackendMapper.favorite(remoteJson.decodeFromString<BackendFavoriteDto>(legacy)).snapshotPending)
     }
 
     @Test

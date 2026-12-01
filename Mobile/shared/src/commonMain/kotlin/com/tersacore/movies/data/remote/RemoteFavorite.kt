@@ -11,4 +11,9 @@ internal data class RemoteFavorite(
     val voteAverage: Double,
     val voteCount: Int,
     val addedAtEpochMillis: Long?,
+    /**
+     * The backend stored it while TMDB was unavailable and hasn't filled in the movie yet: every movie field is a
+     * placeholder (empty title, no images, zero votes) and must not be shown or stored as the movie's snapshot.
+     */
+    val snapshotPending: Boolean = false,
 )

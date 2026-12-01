@@ -135,7 +135,7 @@ class RemoteErrorMappingTest {
             baseUrl = "http://localhost:8080",
         )
 
-        source.add("user", 1)
+        assertEquals(AddFavoriteOutcome.ADDED, source.add("user", 1))
         source.remove("user", 1)
 
         assertEquals("/api/v1/users/user/favorites", requests[0].url.encodedPath)
@@ -150,5 +150,30 @@ class RemoteErrorMappingTest {
         )
 
         assertError(DataError.Server(500)) { source.add("user", 1) }
+    }
+
+    @Test
+    fun backendFavoriteAddTellsDefinitiveRejectionsFromOtherFailures() = runTest {
+        var status = HttpStatusCode.NotFound
+        val source = BackendFavoritesRemoteDataSource(
+            createHttpClient(engine { respond("{}", status, jsonHeaders) }),
+            baseUrl = "http://localhost:8080",
+        )
+
+        for (rejected in listOf(
+            HttpStatusCode.BadRequest,
+            HttpStatusCode.NotFound,
+            HttpStatusCode.UnprocessableEntity,
+        )) {
+            status = rejected
+            assertEquals(AddFavoriteOutcome.REJECTED, source.add("user", 1), "$rejected")
+        }
+        status = HttpStatusCode.Unauthorized
+        assertError(DataError.Unauthorized) { source.add("user", 1) }
+        status = HttpStatusCode.TooManyRequests
+        assertError(DataError.Client(429)) { source.add("user", 1) }
+        status = HttpStatusCode.MethodNotAllowed
+        assertError(DataError.Client(405)) { source.add("user", 1) }
+        assertError(DataError.Client(405)) { source.remove("user", 1) }
     }
 }

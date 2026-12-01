@@ -1,5 +1,6 @@
 package com.tersacore.movies.presentation.appstatus
 
+import com.tersacore.movies.domain.service.ErrorReporter
 import com.tersacore.movies.domain.usecase.ObserveAppHealthUseCase
 import com.tersacore.movies.domain.usecase.RetryBackendUseCase
 import com.tersacore.movies.presentation.mvi.StoreCore
@@ -12,11 +13,13 @@ import kotlinx.coroutines.flow.onEach
 class AppStatusStore internal constructor(
     private val observeAppHealth: ObserveAppHealthUseCase,
     private val retryBackend: RetryBackendUseCase,
+    errorReporter: ErrorReporter,
     dispatcher: CoroutineDispatcher,
 ) {
     private val core = StoreCore(
         initialState = AppStatusState(observeAppHealth.current),
         dispatcher = dispatcher,
+        errorReporter = errorReporter,
         reducer = AppStatusReducer::reduce,
     )
 

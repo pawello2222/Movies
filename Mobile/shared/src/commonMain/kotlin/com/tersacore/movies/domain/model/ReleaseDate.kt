@@ -1,9 +1,13 @@
 package com.tersacore.movies.domain.model
 
-/** A calendar date as published by TMDB (`yyyy-MM-dd`), without time zone semantics. */
-data class ReleaseDate(val year: Int, val month: Int, val day: Int) {
+/** A calendar date as published by TMDB (`yyyy-MM-dd`), without time zone semantics. Ordered chronologically. */
+data class ReleaseDate(val year: Int, val month: Int, val day: Int) : Comparable<ReleaseDate> {
     val isoString: String
         get() = "${year.toString().padStart(4, '0')}-${month.pad()}-${day.pad()}"
+
+    override fun compareTo(other: ReleaseDate): Int = compareValuesBy(this, other, {
+        it.year
+    }, { it.month }, { it.day })
 
     companion object {
         private val pattern = Regex("""^(\d{4})-(\d{2})-(\d{2})$""")

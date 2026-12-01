@@ -11,7 +11,7 @@ class ObserveAppHealthUseCaseTest {
 
     @Test
     fun offlineWinsOverEverything() {
-        val backend = FakeBackendStatus().apply { isHealthy.value = false }
+        val backend = FakeBackendStatus().apply { healthy.value = false }
         connectivity.update(isOnline = false)
 
         assertEquals(AppHealth.OFFLINE, ObserveAppHealthUseCase(connectivity, backend).current)
@@ -19,14 +19,14 @@ class ObserveAppHealthUseCaseTest {
 
     @Test
     fun unhealthyBackendMeansLimitedMode() {
-        val backend = FakeBackendStatus().apply { isHealthy.value = false }
+        val backend = FakeBackendStatus().apply { healthy.value = false }
 
         assertEquals(AppHealth.LIMITED, ObserveAppHealthUseCase(connectivity, backend).current)
     }
 
     @Test
     fun withoutBackendTmdbIsTheNormalSource() {
-        val backend = FakeBackendStatus(isConfigured = false).apply { isHealthy.value = false }
+        val backend = FakeBackendStatus(isConfigured = false).apply { healthy.value = false }
 
         assertEquals(AppHealth.NORMAL, ObserveAppHealthUseCase(connectivity, backend).current)
     }

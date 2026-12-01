@@ -1,6 +1,5 @@
 package com.tersacore.movies.data.local
 
-import com.tersacore.movies.data.remote.RemoteFavorite
 import com.tersacore.movies.domain.model.FavoriteMovie
 import com.tersacore.movies.domain.model.Movie
 import kotlinx.coroutines.flow.Flow
@@ -20,8 +19,10 @@ internal interface FavoritesLocalDataSource {
 
     suspend fun favorite(id: Int): Movie?
 
-    /** Adds or removes [movie]; returns `true` when it is now a favorite. */
-    suspend fun toggle(movie: Movie, now: Long): Boolean
+    suspend fun isFavorite(movieId: Int): Boolean
+
+    /** Makes [movie] a favorite (a no-op for an existing one, apart from refreshing its snapshot). */
+    suspend fun add(movie: Movie, now: Long)
 
     suspend fun remove(movieId: Int)
 
@@ -34,7 +35,15 @@ internal interface FavoritesLocalDataSource {
     suspend fun resolvePendingDelete(movieId: Int)
 
     /**
-     * Merges the backend's list: adopts favorites unknown on this device and re-queues synced ones the backend lost.
+     * Merges the backend's list, given as all ids it holds ([remoteIds]) and the favorites among them that can be
+     * adopted with a complete snapshot ([adoptable]):
+     * - adopts adoptable favorites this device doesn't know; a local row of any state, tombstones included, always
+     *   wins, so a pending delete is never undone and a local snapshot is never overwritten;
+     * - re-queues synced favorites the backend lost (e.g. its database was reset);
+     * - marks rejected favorites that the backend does hold after all as synced.
      */
-    suspend fun mergeRemote(remote: List<RemoteFavorite>, now: Long)
+    suspend fun mergeRemote(remoteIds: Set<Int>, adoptable: List<FavoriteMovie>)
+
+    /** Queues every favorite the backend rejected for another attempt. */
+    suspend fun requeueRejected()
 }

@@ -1,4 +1,4 @@
-package com.tersacore.movies.platform
+package com.tersacore.movies.domain.service
 
 import kotlinx.coroutines.flow.StateFlow
 

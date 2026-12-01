@@ -8,7 +8,10 @@ internal enum class SyncState(val dbValue: String) {
     /** Removed on this device; a tombstone until the backend confirms the delete. */
     PENDING_DELETE("pending_delete"),
 
-    /** The backend rejected it permanently (e.g. unknown movie); kept on device and never re-sent. */
+    /**
+     * The backend rejected it (unknown movie, invalid request). Kept on device and not re-sent on every pass; it is
+     * queued again once after an app start or a backend recovery, in case the rejection was the backend's mistake.
+     */
     LOCAL_ONLY("local_only"),
     ;
 
